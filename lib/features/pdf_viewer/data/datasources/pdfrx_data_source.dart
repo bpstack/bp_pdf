@@ -11,8 +11,17 @@ import 'package:pdfrx/pdfrx.dart';
 class PdfrxDataSource {
   PdfDocument? _document;
 
+  /// Raw bytes of the document when it was opened from memory (Android SAF).
+  /// `null` when opened from a path, since the file is reachable on disk.
+  /// Kept so a project can be saved even without a filesystem path (B7).
+  Uint8List? _sourceBytes;
+
   PdfDocument? get document => _document;
   bool get isOpen => _document != null;
+
+  /// In-memory bytes of the current document, or `null` if it was opened from
+  /// a path (read the file instead).
+  Uint8List? get sourceBytes => _sourceBytes;
 
   Future<PdfDocument> openFromPath(
     String path, {
@@ -39,12 +48,14 @@ class PdfrxDataSource {
       passwordProvider: passwordProvider,
     );
     _document = doc;
+    _sourceBytes = bytes;
     return doc;
   }
 
   Future<void> close() => _close();
 
   Future<void> _close() async {
+    _sourceBytes = null;
     final doc = _document;
     if (doc != null) {
       _document = null;

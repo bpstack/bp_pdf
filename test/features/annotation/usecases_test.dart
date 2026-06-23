@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iloveopera/features/annotation/domain/entities/annotation.dart';
-import 'package:iloveopera/features/annotation/domain/entities/page_rect.dart';
-import 'package:iloveopera/features/annotation/domain/entities/pdf_point.dart';
-import 'package:iloveopera/features/annotation/domain/repositories/annotation_store.dart';
-import 'package:iloveopera/features/annotation/domain/usecases/add_annotation.dart';
-import 'package:iloveopera/features/annotation/domain/usecases/move_annotation.dart';
-import 'package:iloveopera/features/annotation/domain/usecases/remove_annotation.dart';
-import 'package:iloveopera/features/annotation/domain/usecases/update_annotation.dart';
+import 'package:bp_pdf/features/annotation/domain/entities/annotation.dart';
+import 'package:bp_pdf/features/annotation/domain/entities/page_rect.dart';
+import 'package:bp_pdf/features/annotation/domain/entities/pdf_point.dart';
+import 'package:bp_pdf/features/annotation/domain/repositories/annotation_store.dart';
+import 'package:bp_pdf/features/annotation/domain/usecases/add_annotation.dart';
+import 'package:bp_pdf/features/annotation/domain/usecases/move_annotation.dart';
+import 'package:bp_pdf/features/annotation/domain/usecases/remove_annotation.dart';
+import 'package:bp_pdf/features/annotation/domain/usecases/update_annotation.dart';
 
 void main() {
   late _SpyStore store;

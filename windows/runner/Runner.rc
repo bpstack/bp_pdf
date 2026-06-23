@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.iloveopera" "\0"
-            VALUE "FileDescription", "iloveopera" "\0"
+            VALUE "CompanyName", "bpstack" "\0"
+            VALUE "FileDescription", "BP PDF" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "iloveopera" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.iloveopera. All rights reserved." "\0"
-            VALUE "OriginalFilename", "iloveopera.exe" "\0"
-            VALUE "ProductName", "iloveopera" "\0"
+            VALUE "InternalName", "bp_pdf" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 bpstack. All rights reserved." "\0"
+            VALUE "OriginalFilename", "bp_pdf.exe" "\0"
+            VALUE "ProductName", "BP PDF" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

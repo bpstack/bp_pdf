@@ -1,5 +1,5 @@
-name: iloveopera
-description: "A new Flutter project."
+name: bp_pdf
+description: "Editor de PDF local-first: anota, dibuja y resalta sin servidor."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -74,16 +74,16 @@ flutter_launcher_icons:
     icon_size: 256
 
 msix_config:
-  display_name: iloveopera
-  publisher_display_name: iloveopera
-  publisher: CN=iloveopera
-  identity_name: com.iloveopera.app
+  display_name: BP PDF
+  publisher_display_name: bpstack
+  publisher: CN=bpstack
+  identity_name: com.bpstack.bppdf
   msix_version: 1.0.0.0
   description: Editor local de PDFs — anota, dibuja y resalta sin servidor.
   languages: es
   capabilities: runFullTrust
   sign_msix: true
-  certificate_path: windows\iloveopera.pfx
+  certificate_path: windows\bp_pdf.pfx
   # NO poner certificate_password aqui (secreto). Pasarla al empaquetar:
   #   dart run msix:create --certificate-password <PASSWORD>
 

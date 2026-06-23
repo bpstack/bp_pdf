@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iloveopera/features/annotation/data/repositories/annotation_store_impl.dart';
-import 'package:iloveopera/features/annotation/domain/entities/annotation.dart';
-import 'package:iloveopera/features/annotation/domain/entities/page_rect.dart';
-import 'package:iloveopera/features/annotation/domain/entities/pdf_point.dart' show PagePoint;
-import 'package:iloveopera/features/annotation/domain/usecases/redo_annotation.dart';
-import 'package:iloveopera/features/annotation/domain/usecases/undo_annotation.dart';
+import 'package:bp_pdf/features/annotation/data/repositories/annotation_store_impl.dart';
+import 'package:bp_pdf/features/annotation/domain/entities/annotation.dart';
+import 'package:bp_pdf/features/annotation/domain/entities/page_rect.dart';
+import 'package:bp_pdf/features/annotation/domain/entities/pdf_point.dart' show PagePoint;
+import 'package:bp_pdf/features/annotation/domain/usecases/redo_annotation.dart';
+import 'package:bp_pdf/features/annotation/domain/usecases/undo_annotation.dart';
 
 Annotation _text({String id = 't1', int page = 1}) => Annotation.text(
       id: id,

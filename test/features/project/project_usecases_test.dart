@@ -1,9 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iloveopera/features/project/domain/entities/edit_project.dart';
-import 'package:iloveopera/features/project/domain/repositories/project_repository.dart';
-import 'package:iloveopera/features/project/domain/usecases/delete_project.dart';
-import 'package:iloveopera/features/project/domain/usecases/list_projects.dart';
-import 'package:iloveopera/features/project/domain/usecases/save_project.dart';
+import 'package:bp_pdf/features/project/domain/entities/edit_project.dart';
+import 'package:bp_pdf/features/project/domain/repositories/project_repository.dart';
+import 'package:bp_pdf/features/project/domain/usecases/delete_project.dart';
+import 'package:bp_pdf/features/project/domain/usecases/list_projects.dart';
+import 'package:bp_pdf/features/project/domain/usecases/save_project.dart';
 
 class _InMemoryProjectRepo implements ProjectRepository {
   final Map<String, EditProject> _store = {};
@@ -11,7 +13,8 @@ class _InMemoryProjectRepo implements ProjectRepository {
 
   @override
   Future<EditProject> saveProject({
-    required String pdfSourcePath,
+    String? pdfSourcePath,
+    Uint8List? pdfBytes,
     required String pdfName,
     required int pageCount,
     required String annotationsJson,
@@ -64,6 +67,19 @@ void main() {
       );
       expect(p.name, 'doc.pdf');
       expect(p.pageCount, 3);
+      expect(p.id, isNotEmpty);
+    });
+
+    test('creates a project from bytes when there is no path (Android SAF)',
+        () async {
+      final p = await save(
+        pdfBytes: Uint8List.fromList([1, 2, 3, 4]),
+        pdfName: 'saf.pdf',
+        pageCount: 2,
+        annotationsJson: '{"version":1,"annotations":[]}',
+      );
+      expect(p.name, 'saf.pdf');
+      expect(p.pageCount, 2);
       expect(p.id, isNotEmpty);
     });
 

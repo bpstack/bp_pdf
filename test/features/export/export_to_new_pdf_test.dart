@@ -1,8 +1,8 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iloveopera/features/export/domain/repositories/pdf_exporter.dart';
-import 'package:iloveopera/features/export/domain/usecases/export_to_new_pdf.dart';
+import 'package:bp_pdf/features/export/domain/repositories/pdf_exporter.dart';
+import 'package:bp_pdf/features/export/domain/usecases/export_to_new_pdf.dart';
 
 class _CapturExporter implements PdfExporter {
   int? capturedDpi;

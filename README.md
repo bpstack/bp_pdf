@@ -1,4 +1,4 @@
-# iloveopera
+# BP PDF
 
 A local-first PDF annotation editor built with Flutter. Everything runs on your device — no server, no accounts, no internet required.
 
@@ -32,16 +32,19 @@ Architecture: Clean Architecture feature-first in three layers (`domain` / `data
 
 | Platform | Status |
 |---|---|
-| Windows | Supported |
-| Android | Supported (SAF file access implemented; device validation pending) |
-| Linux | Supported |
+| Windows | ✅ **Stable** — built and tested |
+| Android | ✅ **Stable** — built and tested on device (incl. saving projects opened via the Android file picker / SAF) |
+| Linux | ✅ **Stable** — built and tested on Ubuntu (GTK window, pdfrx/pdfium rendering, full open → annotate → save → reopen flow) |
 | iOS / macOS / Web | Out of scope |
 
 ## Getting started
 
 ### Prerequisites
 
-- Flutter stable ≥ 3.44 with Dart ≥ 3.12
+- Flutter stable ≥ 3.44 with Dart ≥ 3.12. The exact version this project is
+  developed and tested against is pinned in [`.tool-versions`](.tool-versions)
+  (`flutter 3.44.1-stable`); if you use [asdf](https://asdf-vm.com) it will pick
+  it up automatically (`asdf install`).
 - **Windows:** Visual Studio Build Tools 2022 with the *"Desktop development with C++"* workload + Windows Developer Mode enabled (required by pdfrx Native Assets)
 - **Android:** Android Studio / SDK, accepted licenses (`flutter doctor --android-licenses`)
 - **Linux:** `clang cmake ninja-build pkg-config libgtk-3-dev`
@@ -97,5 +100,7 @@ dart run build_runner build --delete-conflicting-outputs
 - **Open-source dependencies only** (MIT / BSD / Apache-2.0)
 
 ## License
+
+This project is released under the **MIT License** — see [`LICENSE`](LICENSE).
 
 All runtime dependencies are MIT, BSD-3, or Apache-2.0. Font assets are OFL-1.1 or Apache-2.0 and may be embedded and redistributed.

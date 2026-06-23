@@ -1,4 +1,4 @@
-# ROADMAP — Editor de PDF local (codename: iloveopera)
+# ROADMAP — Editor de PDF local (BP PDF)
 
 > Documento vivo. Es la **fuente de verdad** del proyecto. Cualquier modelo o
 > persona que trabaje aquí debe leerlo entero antes de tocar código y mantenerlo
@@ -72,8 +72,8 @@ Consecuencia directa (vinculante para la Sección 2):
 
 ### 1.6 Nombre
 
-- Codename del repo: `iloveopera`.
-- Nombre visible de la app: **iloveopera**.
+- Nombre del repo: `bp_pdf`.
+- Nombre visible de la app: **BP PDF**.
 
 ### 1.7 Alcance v1 y fuera de alcance — **FIJO**
 
@@ -195,7 +195,7 @@ lib en el futuro = tocar solo `data`, sin romper UI ni lógica.
 ### 3.2 Árbol de carpetas
 
 ```
-iloveopera/
+bp_pdf/
 ├─ lib/
 │  ├─ main.dart                  # punto de entrada. Solo arranca runApp.
 │  │
@@ -454,8 +454,8 @@ Verificado contra la documentación de pub.dev (2026-06-03):
 | Plataforma | Requisito | ¿Cuándo? | Estado |
 |------------|-----------|----------|--------|
 | **Windows** (desktop) | **Visual Studio Build Tools 2022** + workload **"Desktop development with C++"** (lo exige pdfrx / Native Assets) | Fase 0 | ✅ Presente (VS BT 2022 17.14) |
-| **Android** | Android SDK / Android Studio + aceptar licencias (`flutter doctor --android-licenses`) | Fase 1 | ⏳ Pendiente (R13) |
-| **Linux** (desktop) | En **WSL Ubuntu**: Flutter propio + `clang cmake ninja-build pkg-config libgtk-3-dev` | Fase 6 | ⏳ Pendiente (R2) |
+| **Android** | Android SDK / Android Studio + aceptar licencias (`flutter doctor --android-licenses`) | Fase 1 | ✅ Validado en dispositivo real (R13 cerrado) |
+| **Linux** (desktop) | **Ubuntu**: Flutter propio + `clang cmake ninja-build pkg-config libgtk-3-dev` | Fase 6 | ✅ Validado en Ubuntu 2026-06-21 (R2 cerrado) |
 
 ### Regla de sesión
 - Al empezar CUALQUIER sesión nueva: ejecutar `flutter doctor`. Si `flutter` no se
@@ -479,8 +479,8 @@ Verificado contra la documentación de pub.dev (2026-06-03):
 
 ### Fase 1 — Visor PDF
 - [x] Abrir PDF desde el sistema de archivos (file_selector)
-- [~] Acceso a archivos en Android — CÓDIGO completo (SAF → bytes, unit-tested);
-      validación en dispositivo real APLAZADA a Fase 6 (ver R13)
+- [x] Acceso a archivos en Android — SAF → bytes, unit-tested y **validado en
+      dispositivo real** (M2101K6G, Android 13); ver R13
 - [x] Render multipágina con pdfrx
 - [x] Navegación entre páginas
 - [x] Zoom in / out
@@ -553,7 +553,7 @@ Verificado contra la documentación de pub.dev (2026-06-03):
 | # | Riesgo | Impacto | Mitigación |
 |---|--------|---------|-----------|
 | R1 | **Export sin texto seleccionable** (Opción A rasteriza) | Medio | Asumido (1.5 / 2.4). El flujo es "tapar y anotar", no editar texto. Opción B vectorial queda como mejora futura. |
-| R2 | **Build Linux con pdfrx + Native Assets** falla o pide flag/Flutter muy nuevo | **Alto** | **Validar en Fase 0** que `flutter run -d linux` compila pdfrx ANTES de seguir. Fijar versión de Flutter del proyecto. Si falla, es bloqueante: resolver antes de Fase 1. |
+| R2 | **Build Linux con pdfrx + Native Assets** falla o pide flag/Flutter muy nuevo | **Alto** | ✅ **CERRADO.** Validado en Ubuntu (2026-06-21): `flutter build linux --release` compila pdfium vía FFI y pdfrx renderiza; flujo completo OK. Versión de Flutter fijada (`.tool-versions`). |
 | R3 | **Windows requiere Modo Desarrollador** (symlinks) | Bajo | Documentar en instrucciones de build (Fase 5) y en el README. Activarlo en la máquina de desarrollo. |
 | R4 | **Riverpod 3 / freezed 3 son majors**; ejemplos online en su mayoría 2.x | Medio | Seguir SOLO doc oficial 3.x (ver 4.5 y regla en Sección 8). Code-gen con las versiones 4.x emparejadas. |
 | R5 | **Fidelidad de coordenadas** anotación → PDF exportado (pantalla vs página, DPI) | **Alto** | Guardar coords **relativas a la página** (0..1 o en puntos PDF), nunca en píxeles de pantalla. Test de fidelidad obligatorio en Fase 4 (comparar posiciones). |
@@ -564,7 +564,7 @@ Verificado contra la documentación de pub.dev (2026-06-03):
 | R10 | **file_selector en Linux** puede depender de portales del SO (xdg-desktop-portal / zenity) | Bajo | Documentar requisito del sistema en instrucciones Linux. Probar en Fase 1. |
 | R11 | **Deriva del modelo ejecutor** (improvisa, salta fases, mete deps no permitidas) | Medio | Sección 8 (reglas) + checklist de fases + decisiones FIJAS. |
 | R12 | **Proyecto guardado referencia un original que el usuario mueve/borra** → se rompe al reabrir | Medio | Al guardar proyecto se **copia el PDF original** al almacenamiento de la app y se trabaja sobre esa copia. El original del usuario nunca se toca. Coste: duplica el archivo. **Decisión FIJA** (Fase 5). |
-| R13 | **Acceso a archivos en Android** (scoped storage / permisos / SAF) | Medio | SAF vía `file_selector` → ruta vacía → `openPdfFromBytes`. **Implementado y unit-tested en Fase 1.** ⚠️ Validación en dispositivo real (pdfrx `openData` + flujo SAF) **pendiente para Fase 6** (requiere Android SDK, no instalado). Riesgo residual hasta entonces. |
+| R13 | **Acceso a archivos en Android** (scoped storage / permisos / SAF) | Medio | ✅ **CERRADO.** SAF vía `file_selector` → ruta vacía → `openPdfFromBytes`. Implementado, unit-tested y **validado en dispositivo real** (M2101K6G, Android 13): abrir-SAF → anotar → guardar → reabrir. Incluye el fix del bug de guardar proyecto abierto por SAF. |
 
 ---
 

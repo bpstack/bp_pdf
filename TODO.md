@@ -1,33 +1,28 @@
-# TODO — Pendientes y trabajo futuro
+# Roadmap técnico — Limitaciones conocidas y trabajo futuro
+
+Estado honesto del proyecto: qué está pendiente y por qué. No hay bugs activos
+conocidos a fecha de hoy.
 
 ---
 
-## Bugs activos
+## Limitaciones conocidas
 
-| # | Bug | Plataforma | Estado |
-|---|-----|-----------|--------|
-| B7 | Guardar proyecto falla si el PDF se abrió por SAF (sin ruta de sistema) | 📱 | 🔴 pendiente — hay que guardar los bytes del PDF, no la ruta |
+- **Firma de distribución:** los binarios se distribuyen sin certificado de pago.
+  - Windows: el `.exe` mostrará el aviso de SmartScreen ("editor desconocido").
+  - Android: el APK usa la clave de depuración de Flutter. Para subir a Google
+    Play hay que crear un keystore propio y configurar la firma en
+    `android/app/build.gradle.kts`.
 
 ---
 
-## Pendientes técnicos
+## Trabajo futuro
 
-- **B7 — Guardar proyecto en móvil con PDF abierto por SAF:** el PDF se abre
-  por el selector de Android sin ruta de sistema accesible. Hay que guardar los
-  bytes del PDF en la carpeta de la app al crear el proyecto, no la ruta.
+- **Más cobertura de tests:** las carpetas `test/app/`, `test/core/` y
+  `test/services/` están vacías. Añadir tests de integración y de widgets para
+  las features principales a medida que el proyecto crezca.
 
-- **Validar build en Linux:** la plataforma está en el código pero nunca se ha
-  probado en un dispositivo o VM real. Verificar que `flutter run -d linux`
-  compila y la app funciona correctamente.
-
-- **Tests pendientes:** las carpetas `test/app/`, `test/core/` y `test/services/`
-  están vacías. Añadir tests de integración y de widgets para las features
-  principales a medida que el proyecto crezca.
-
-- **Firma Android para distribución formal:** el APK actual usa la clave de
-  depuración de Flutter. Si se sube a Google Play o se distribuye oficialmente,
-  hay que crear un keystore propio y configurar la firma en
-  `android/app/build.gradle.kts`.
+- **Empaquetado Linux más robusto:** ofrecer un AppImage o `.deb`/Flatpak
+  (incluyen dependencias) en lugar de solo un tar.gz portable.
 
 ---
 

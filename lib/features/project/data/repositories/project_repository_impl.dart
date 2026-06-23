@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -12,7 +13,7 @@ import '../../domain/repositories/project_repository.dart';
 ///
 /// Layout inside the app's documents directory:
 /// ```
-/// iloveopera/
+/// bp_pdf/
 ///   projects/
 ///     <uuid>/
 ///       project.json   ← metadata + serialised annotation list
@@ -35,14 +36,15 @@ class ProjectRepositoryImpl implements ProjectRepository {
 
   Future<Directory> get _projectsRoot async {
     final appDocs = await getApplicationDocumentsDirectory();
-    final dir = Directory(p.join(appDocs.path, 'iloveopera', 'projects'));
+    final dir = Directory(p.join(appDocs.path, 'bp_pdf', 'projects'));
     if (!dir.existsSync()) await dir.create(recursive: true);
     return dir;
   }
 
   @override
   Future<EditProject> saveProject({
-    required String pdfSourcePath,
+    String? pdfSourcePath,
+    Uint8List? pdfBytes,
     required String pdfName,
     required int pageCount,
     required String annotationsJson,
@@ -55,9 +57,20 @@ class ProjectRepositoryImpl implements ProjectRepository {
 
     final pdfCopyPath = p.join(projectDir.path, 'document.pdf');
 
-    // Copy the PDF only when the source is not already the stored copy.
-    if (p.canonicalize(pdfSourcePath) != p.canonicalize(pdfCopyPath)) {
-      await File(pdfSourcePath).copy(pdfCopyPath);
+    // The PDF copy already exists when overwriting a project; otherwise it must
+    // be materialised from bytes (Android SAF) or copied from the source path.
+    final copyExists = File(pdfCopyPath).existsSync();
+    if (!copyExists) {
+      if (pdfBytes != null) {
+        await File(pdfCopyPath).writeAsBytes(pdfBytes);
+      } else if (pdfSourcePath != null &&
+          p.canonicalize(pdfSourcePath) != p.canonicalize(pdfCopyPath)) {
+        await File(pdfSourcePath).copy(pdfCopyPath);
+      } else {
+        throw ArgumentError(
+          'saveProject requires pdfBytes or pdfSourcePath for a new project.',
+        );
+      }
     }
 
     // Extract the annotations array from the AnnotationStore JSON string.

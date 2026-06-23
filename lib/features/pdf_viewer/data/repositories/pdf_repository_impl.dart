@@ -22,6 +22,9 @@ class PdfRepositoryImpl implements PdfRepository {
   bool get isOpen => _dataSource.isOpen;
 
   @override
+  Uint8List? get currentSourceBytes => _dataSource.sourceBytes;
+
+  @override
   Future<void> close() => _dataSource.close();
 
   @override

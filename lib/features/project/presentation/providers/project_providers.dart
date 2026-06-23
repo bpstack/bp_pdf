@@ -48,10 +48,14 @@ class ProjectsNotifier extends AsyncNotifier<List<EditProject>> {
     if (session == null) throw StateError('No hay ningún documento abierto.');
 
     final sourcePath = session.sourcePath;
-    if (sourcePath == null) {
+    // On Android SAF there is no filesystem path; fall back to the in-memory
+    // bytes held by the PDF repository so the PDF can still be copied (B7).
+    final pdfBytes = sourcePath == null
+        ? ref.read(pdfRepositoryProvider).currentSourceBytes
+        : null;
+    if (sourcePath == null && pdfBytes == null && session.projectId == null) {
       throw StateError(
-        'No se puede guardar: el archivo no tiene ruta de sistema (Android SAF). '
-        'La persistencia en Android se completará en Fase 6.',
+        'No se puede guardar: no hay datos del PDF disponibles.',
       );
     }
 
@@ -59,6 +63,7 @@ class ProjectsNotifier extends AsyncNotifier<List<EditProject>> {
 
     final project = await ref.read(saveProjectUseCaseProvider).call(
           pdfSourcePath: sourcePath,
+          pdfBytes: pdfBytes,
           pdfName: session.sourceName,
           pageCount: session.pageCount,
           annotationsJson: annotationsJson,

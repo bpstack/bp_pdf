@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../entities/edit_project.dart';
 
 /// Persistence contract for editing projects.
@@ -7,10 +9,16 @@ import '../entities/edit_project.dart';
 abstract class ProjectRepository {
   /// Create or overwrite a project.
   ///
+  /// The PDF copy is sourced from either [pdfSourcePath] (desktop, a real
+  /// filesystem path) or [pdfBytes] (Android SAF, where no path exists). For a
+  /// new project exactly one of the two must be provided.
+  ///
   /// If [existingProjectId] is given the project is overwritten and the PDF
-  /// is NOT re-copied (the copy already lives in app storage).
+  /// is NOT re-copied (the copy already lives in app storage), so both
+  /// [pdfSourcePath] and [pdfBytes] may be omitted.
   Future<EditProject> saveProject({
-    required String pdfSourcePath,
+    String? pdfSourcePath,
+    Uint8List? pdfBytes,
     required String pdfName,
     required int pageCount,
     required String annotationsJson,

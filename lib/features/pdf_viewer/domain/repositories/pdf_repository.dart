@@ -27,6 +27,11 @@ abstract class PdfRepository {
   /// True if a PDF is currently open.
   bool get isOpen;
 
+  /// Raw bytes of the current document when it was opened from memory
+  /// (Android SAF), or `null` if it was opened from a filesystem path.
+  /// Lets a project be saved when there is no path to copy from (B7).
+  Uint8List? get currentSourceBytes;
+
   /// Renders a single page of the currently open document to PNG bytes
   /// suitable for a thumbnail. Returns `null` if the page is out of range
   /// or no document is open.

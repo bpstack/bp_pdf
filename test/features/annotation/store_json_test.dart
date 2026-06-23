@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iloveopera/features/annotation/data/repositories/annotation_store_impl.dart';
-import 'package:iloveopera/features/annotation/domain/entities/annotation.dart';
-import 'package:iloveopera/features/annotation/domain/entities/page_rect.dart';
+import 'package:bp_pdf/features/annotation/data/repositories/annotation_store_impl.dart';
+import 'package:bp_pdf/features/annotation/domain/entities/annotation.dart';
+import 'package:bp_pdf/features/annotation/domain/entities/page_rect.dart';
 
 void main() {
   group('AnnotationStoreImpl JSON roundtrip', () {

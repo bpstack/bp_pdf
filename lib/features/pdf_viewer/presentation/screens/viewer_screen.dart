@@ -169,7 +169,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     bool isExporting,
   ) {
     return AppBar(
-      title: Text(hasDocument ? session.sourceName : 'iloveopera'),
+      title: Text(hasDocument ? session.sourceName : 'BP PDF'),
       actions: [
         if (hasDocument) ...[
           PageNavigationBar(totalPages: session.pageCount),
@@ -230,7 +230,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   ) {
     return AppBar(
       title: Text(
-        hasDocument ? session.sourceName : 'iloveopera',
+        hasDocument ? session.sourceName : 'BP PDF',
         overflow: TextOverflow.ellipsis,
       ),
       actions: [
@@ -244,11 +244,21 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
         if (hasDocument)
           PopupMenuButton<String>(
             onSelected: (value) {
+              if (value == 'open') _openPdf();
               if (value == 'save') _saveProject();
               if (value == 'export') _exportPdf();
               if (value == 'projects') _openProjectsScreen();
             },
             itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'open',
+                enabled: !_opening,
+                child: const ListTile(
+                  leading: Icon(Icons.folder_open),
+                  title: Text('Abrir documento'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
               PopupMenuItem(
                 value: 'save',
                 child: ListTile(

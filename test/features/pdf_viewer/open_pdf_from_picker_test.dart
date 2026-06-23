@@ -1,12 +1,12 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iloveopera/core/result/result.dart';
-import 'package:iloveopera/features/pdf_viewer/domain/entities/pdf_failure.dart';
-import 'package:iloveopera/features/pdf_viewer/domain/entities/pdf_session.dart';
-import 'package:iloveopera/features/pdf_viewer/domain/repositories/pdf_repository.dart';
-import 'package:iloveopera/features/pdf_viewer/domain/usecases/open_pdf_from_picker.dart';
-import 'package:iloveopera/services/file_service/file_service.dart';
+import 'package:bp_pdf/core/result/result.dart';
+import 'package:bp_pdf/features/pdf_viewer/domain/entities/pdf_failure.dart';
+import 'package:bp_pdf/features/pdf_viewer/domain/entities/pdf_session.dart';
+import 'package:bp_pdf/features/pdf_viewer/domain/repositories/pdf_repository.dart';
+import 'package:bp_pdf/features/pdf_viewer/domain/usecases/open_pdf_from_picker.dart';
+import 'package:bp_pdf/services/file_service/file_service.dart';
 
 class _StubFileService implements FileService {
   _StubFileService(this._file);
@@ -54,6 +54,8 @@ class _FakeRepository implements PdfRepository {
   Future<void> close() async {}
   @override
   bool get isOpen => true;
+  @override
+  Uint8List? get currentSourceBytes => lastBytes;
   @override
   Future<Uint8List?> renderThumbnail({required int pageNumber, int maxPixelSize = 120}) async => null;
 }

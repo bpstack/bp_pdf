@@ -1,9 +1,21 @@
-# Certificado de firma (clave privada — no subir al repo)
-windows/iloveopera.pfx
+# Certificados / claves de firma — NUNCA subir al repo
+*.pfx
+*.cer
+*.p12
+*.keystore
+*.jks
 
-# Documentación interna
-iloveopera-doc.md
-BUILD.md
+# Documentación interna (andamiaje del proceso de publicación — no va al repo público)
+SESSION.md
+PUBLISH.md
+FASE-E-CHECKLIST.md
+
+# Artefactos de distribución — van a GitHub Releases (Fase G), NO al repo
+*-transfer.tar.gz
+bp_pdf-linux-x64.tar.gz
+*.AppImage
+*.apk
+*.aab
 
 # Miscellaneous
 *.class
