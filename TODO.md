@@ -17,9 +17,10 @@ conocidos a fecha de hoy.
 
 ## Trabajo futuro
 
-- **Más cobertura de tests:** las carpetas `test/app/`, `test/core/` y
-  `test/services/` están vacías. Añadir tests de integración y de widgets para
-  las features principales a medida que el proyecto crezca.
+- **Más cobertura de tests:** `test/app/`, `test/core/` y `test/services/` ya
+  tienen tests unitarios (Result, FontRegistry, AppTheme). Añadir tests de
+  integración y de widgets para las features principales a medida que el
+  proyecto crezca.
 
 - **Empaquetado Linux más robusto:** ofrecer un AppImage o `.deb`/Flatpak
   (incluyen dependencias) en lugar de solo un tar.gz portable.
@@ -28,15 +29,12 @@ conocidos a fecha de hoy.
 
 ## Automatización futura (GitHub Actions)
 
-> **Cuándo vale la pena:** cuando haya más de un colaborador, o cuando publiques
-> versiones con frecuencia (más de una al mes). Con un solo desarrollador y
-> releases ocasionales, hacerlo a mano es perfectamente válido.
-
-- **CI en cada push** — ejecutar `flutter analyze` + `flutter test` automáticamente.
-  Corre en Linux (rápido, gratis). Evita subir código roto sin darte cuenta.
+> CI en cada push (`flutter analyze` + `flutter test`) ya está en marcha
+> (`.github/workflows/ci.yml`). Pendiente solo lo siguiente.
 
 - **Release automático al crear un tag** — compilar APK + ZIP Windows y subirlos
-  a GitHub Releases solos. Útil cuando los releases sean frecuentes.
+  a GitHub Releases solos. Útil cuando los releases sean frecuentes (más de uno
+  al mes); con releases ocasionales, hacerlo a mano es perfectamente válido.
 
   > El build de Windows tarda ~15-20 min en los servidores de GitHub. Dispararlo
   > solo en tags, no en cada push.
