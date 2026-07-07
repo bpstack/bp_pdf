@@ -4,8 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'theme/app_theme.dart';
 import '../features/pdf_viewer/presentation/screens/viewer_screen.dart';
 
-class IloveoperaApp extends ConsumerWidget {
-  const IloveoperaApp({super.key});
+class BpPdfApp extends ConsumerWidget {
+  const BpPdfApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

@@ -5,7 +5,7 @@ import 'package:bp_pdf/app/app.dart';
 
 void main() {
   testWidgets('App boots and shows the empty state', (tester) async {
-    await tester.pumpWidget(const ProviderScope(child: IloveoperaApp()));
+    await tester.pumpWidget(const ProviderScope(child: BpPdfApp()));
     await tester.pump();
 
     expect(find.text('BP PDF'), findsOneWidget);
