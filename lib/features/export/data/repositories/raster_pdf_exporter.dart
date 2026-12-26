@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/painting.dart' show TextPainter, TextSpan;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart' as pdflib;
 import 'package:pdf/widgets.dart' as pw;
@@ -10,13 +11,15 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart' hide PdfPoint;
 
 import '../../../../features/annotation/domain/entities/annotation.dart';
+import '../../../../services/font_registry/annotation_text_style.dart';
 import '../../../../services/font_registry/font_registry.dart';
 import '../../domain/repositories/pdf_exporter.dart';
 
 /// Opción A export (ROADMAP §2.4):
 ///  1. Rasterise each page at [dpi] using pdfrx.
 ///  2. Build a new PDF with the `pdf` package, placing the raster as background.
-///  3. Draw all annotations on top in PDF-point coordinates.
+///  3. Draw all annotations on top in PDF-point coordinates, in list order
+///     (the z-order the user sees on screen).
 ///  4. Write the result to [outputPath] — original file is never touched.
 ///
 /// Fonts from the curated set (ROADMAP §2.5) are embedded using their TTF
@@ -33,7 +36,15 @@ class RasterPdfExporter implements PdfExporter {
   @override
   Future<void> export({required int dpi, required String outputPath}) async {
     final bytes = await buildBytes(dpi: dpi);
-    await File(outputPath).writeAsBytes(bytes);
+    // Write aside and rename: a failed save must not destroy the previous one.
+    final tmp = File('$outputPath.tmp');
+    try {
+      await tmp.writeAsBytes(bytes, flush: true);
+      await tmp.rename(outputPath);
+    } on FileSystemException {
+      if (tmp.existsSync()) await tmp.delete();
+      rethrow;
+    }
   }
 
   @override
@@ -54,39 +65,49 @@ class RasterPdfExporter implements PdfExporter {
       final pageW = page.width;
       final pageH = page.height;
 
-      // Rasterise original page at target DPI
+      // Rasterise original page at target DPI. A page that cannot be rendered
+      // aborts the export: skipping it would silently lose content.
       final pdfImage = await page.render(
         fullWidth: pageW * rasterScale,
         fullHeight: pageH * rasterScale,
       );
-      if (pdfImage == null) continue;
+      if (pdfImage == null) {
+        throw StateError('No se pudo procesar la página $pageNum.');
+      }
 
-      Uint8List? pngBytes;
-      ui.Image? uiImage;
+      final ui.Image uiImage;
       try {
         uiImage = await pdfImage.createImage();
-        final byteData = await uiImage.toByteData(format: ui.ImageByteFormat.png);
-        pngBytes = byteData?.buffer.asUint8List();
       } finally {
-        uiImage?.dispose();
         pdfImage.dispose();
       }
-      if (pngBytes == null) continue;
+      final bgImage = pw.MemoryImage(await _toPng(uiImage));
 
-      final bgImage = pw.MemoryImage(pngBytes);
       final pageAnnotations =
           annotations.where((a) => a.pageNumber == pageNum).toList();
+      final texts = <String, _TextLayout>{
+        for (final a in pageAnnotations.whereType<TextAnnotation>())
+          a.id: await _layoutText(a, rasterScale),
+      };
 
       pdfDoc.addPage(
         pw.Page(
           pageFormat: pdflib.PdfPageFormat(pageW, pageH),
           margin: pw.EdgeInsets.zero,
-          build: (context) => _buildPage(
-            bgImage: bgImage,
-            pageW: pageW,
-            pageH: pageH,
-            pageAnnotations: pageAnnotations,
-            fonts: fonts,
+          build: (context) => pw.Stack(
+            children: [
+              pw.Image(bgImage, width: pageW, height: pageH, fit: pw.BoxFit.fill),
+              pw.CustomPaint(
+                size: pdflib.PdfPoint(pageW, pageH),
+                painter: (canvas, _) {
+                  for (final a in pageAnnotations) {
+                    canvas.saveContext();
+                    _drawAnnotation(canvas, context, a, pageH, fonts, texts);
+                    canvas.restoreContext();
+                  }
+                },
+              ),
+            ],
           ),
         ),
       );
@@ -96,101 +117,173 @@ class RasterPdfExporter implements PdfExporter {
   }
 
   // ---------------------------------------------------------------------------
-  // Page builder
+  // Drawing. PdfGraphics origin = bottom-left → flip Y: pdf_y = pageH - y.
   // ---------------------------------------------------------------------------
 
-  pw.Widget _buildPage({
-    required pw.MemoryImage bgImage,
-    required double pageW,
-    required double pageH,
-    required List<Annotation> pageAnnotations,
-    required Map<String, pw.Font> fonts,
-  }) {
-    // pw.Stack uses Flutter-like coordinates: top-left origin, Y down.
-    // pw.CustomPaint (PdfGraphics) uses PDF-native: bottom-left origin, Y up.
-    // → strokes flip Y: pdf_y = pageH - point.y
+  void _drawAnnotation(
+    pdflib.PdfGraphics canvas,
+    pw.Context context,
+    Annotation a,
+    double pageH,
+    Map<String, pw.Font> fonts,
+    Map<String, _TextLayout> texts,
+  ) {
+    switch (a) {
+      case RectAnnotation(:final colorArgb, :final opacity) ||
+            HighlightAnnotation(:final colorArgb, :final opacity):
+        canvas
+          // PdfColor's alpha is ignored by the `pdf` package; transparency
+          // must go through the graphic state.
+          ..setGraphicState(pdflib.PdfGraphicState(opacity: opacity))
+          ..setFillColor(_pdfColor(colorArgb))
+          ..drawRect(a.rect.x, pageH - a.rect.y - a.rect.height, a.rect.width,
+              a.rect.height)
+          ..fillPath();
 
-    return pw.Stack(
-      children: [
-        // 1. Rasterised background filling the full page
-        pw.Image(bgImage, width: pageW, height: pageH, fit: pw.BoxFit.fill),
+      case StrokeAnnotation(:final points, :final strokeWidth, :final colorArgb):
+        if (points.length < 2) return;
+        canvas
+          ..setStrokeColor(_pdfColor(colorArgb))
+          ..setLineWidth(strokeWidth)
+          ..setLineCap(pdflib.PdfLineCap.round)
+          ..setLineJoin(pdflib.PdfLineJoin.round)
+          ..moveTo(points.first.x, pageH - points.first.y);
+        for (final p in points.skip(1)) {
+          canvas.lineTo(p.x, pageH - p.y);
+        }
+        canvas.strokePath();
 
-        // 2. Highlight annotations (semi-transparent, below other annotations)
-        for (final a in pageAnnotations.whereType<HighlightAnnotation>())
-          pw.Positioned(
-            left: a.rect.x,
-            top: a.rect.y,
-            child: pw.Container(
-              width: a.rect.width,
-              height: a.rect.height,
-              color: _argbToPdfColor(a.colorArgb, a.opacity),
-            ),
-          ),
+      case TextAnnotation():
+        final layout = texts[a.id]!;
+        if (a.rect.width > 0 && a.rect.height > 0) {
+          // Fixed box: text is clipped to it, as on screen.
+          canvas
+            ..drawRect(a.rect.x, pageH - a.rect.y - a.rect.height,
+                a.rect.width, a.rect.height)
+            ..clipPath();
+        }
+        final left = a.rect.x + kTextPaddingX;
+        final top = a.rect.y + kTextPaddingY;
+        final png = layout.png;
+        if (png != null) {
+          final image = pdflib.PdfImage.file(context.document, bytes: png);
+          canvas.drawImage(image, left, pageH - top - layout.height,
+              layout.width, layout.height);
+          return;
+        }
+        final font =
+            (fonts[a.fontFamily] ?? fonts.values.first).getFont(context);
+        canvas.setFillColor(_pdfColor(a.colorArgb));
+        for (final line in layout.lines) {
+          if (line.text.isEmpty) continue;
+          canvas.drawString(
+              font, a.fontSize, line.text, left, pageH - top - line.baseline);
+        }
+    }
+  }
 
-        // 3. Rect ("tipp-ex") annotations — opaque boxes
-        for (final a in pageAnnotations.whereType<RectAnnotation>())
-          pw.Positioned(
-            left: a.rect.x,
-            top: a.rect.y,
-            child: pw.Container(
-              width: a.rect.width,
-              height: a.rect.height,
-              color: _argbToPdfColor(a.colorArgb, a.opacity),
-            ),
-          ),
-
-        // 4. Text annotations with embedded TTF fonts
-        for (final a in pageAnnotations.whereType<TextAnnotation>())
-          pw.Positioned(
-            left: a.rect.x,
-            top: a.rect.y,
-            child: pw.Text(
-              a.text,
-              style: pw.TextStyle(
-                font: fonts[a.fontFamily],
-                fontSize: a.fontSize,
-                color: _argbToPdfColor(a.colorArgb, 1.0),
-              ),
-            ),
-          ),
-
-        // 5. Freehand strokes — full-page CustomPaint on top.
-        //    PdfGraphics origin = bottom-left → flip Y: pdf_y = size.y - our_y.
-        if (pageAnnotations.any((a) => a is StrokeAnnotation))
-          pw.CustomPaint(
-            size: pdflib.PdfPoint(pageW, pageH),
-            painter: (canvas, size) {
-              for (final a
-                  in pageAnnotations.whereType<StrokeAnnotation>()) {
-                if (a.points.length < 2) continue;
-                canvas
-                  ..setStrokeColor(_argbToPdfColor(a.colorArgb, 1.0))
-                  ..setLineWidth(a.strokeWidth)
-                  ..setLineCap(pdflib.PdfLineCap.round)
-                  ..setLineJoin(pdflib.PdfLineJoin.round);
-                final first = a.points.first;
-                canvas.moveTo(first.x, size.y - first.y);
-                for (int j = 1; j < a.points.length; j++) {
-                  final p = a.points[j];
-                  canvas.lineTo(p.x, size.y - p.y);
-                }
-                canvas.strokePath();
-              }
-            },
-          ),
-      ],
+  /// Lays the text out with Flutter's own engine so that line breaks and
+  /// baselines match the overlay.
+  Future<_TextLayout> _layoutText(TextAnnotation a, double rasterScale) async {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: a.text,
+        style: annotationTextStyle(
+          fontFamily: a.fontFamily,
+          fontSize: a.fontSize,
+          colorArgb: a.colorArgb,
+        ),
+      ),
+      textDirection: ui.TextDirection.ltr,
     );
+    try {
+      painter.layout(
+        maxWidth: a.rect.width > 0
+            ? (a.rect.width - 2 * kTextPaddingX).clamp(0.0, double.infinity)
+            : double.infinity,
+      );
+
+      final family =
+          FontRegistry.byName(a.fontFamily) ?? FontRegistry.curado.first;
+      final glyphs = pdflib.TtfParser(await rootBundle.load(family.assetPath))
+          .charToGlyphIndexMap;
+      final embeddable = a.text.runes
+          .every((r) => r == 0x0A || r == 0x0D || (glyphs[r] ?? 0) != 0);
+
+      return _TextLayout(
+        width: painter.width,
+        height: painter.height,
+        lines: _lines(painter, a.text),
+        // Characters missing from the font (✓, emoji…) are drawn on screen with
+        // a system font we cannot embed: rasterise that annotation instead.
+        png: embeddable ? null : await _rasterise(painter, rasterScale),
+      );
+    } finally {
+      painter.dispose();
+    }
   }
 
-  // ---------------------------------------------------------------------------
-  // Helpers
-  // ---------------------------------------------------------------------------
-
-  /// Convert a Flutter ARGB integer + explicit opacity to [pdflib.PdfColor].
-  static pdflib.PdfColor _argbToPdfColor(int argb, double opacity) {
-    final r = ((argb >> 16) & 0xFF) / 255.0;
-    final g = ((argb >> 8) & 0xFF) / 255.0;
-    final b = (argb & 0xFF) / 255.0;
-    return pdflib.PdfColor(r, g, b, opacity);
+  static List<_TextLine> _lines(TextPainter painter, String text) {
+    final lines = <_TextLine>[];
+    var offset = 0;
+    for (final metrics in painter.computeLineMetrics()) {
+      final range = painter.getLineBoundary(ui.TextPosition(offset: offset));
+      final end = range.end < offset ? offset : range.end;
+      lines.add(_TextLine(
+        text.substring(offset, end).trimRight(),
+        metrics.baseline,
+      ));
+      offset = end;
+      if (offset < text.length && text[offset] == '\n') offset++;
+    }
+    return lines;
   }
+
+  static Future<Uint8List> _rasterise(TextPainter painter, double scale) async {
+    final recorder = ui.PictureRecorder();
+    painter.paint(ui.Canvas(recorder)..scale(scale), ui.Offset.zero);
+    final picture = recorder.endRecording();
+    try {
+      return _toPng(await picture.toImage(
+        (painter.width * scale).ceil().clamp(1, 8192),
+        (painter.height * scale).ceil().clamp(1, 8192),
+      ));
+    } finally {
+      picture.dispose();
+    }
+  }
+
+  /// Encodes and disposes [image].
+  static Future<Uint8List> _toPng(ui.Image image) async {
+    try {
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) throw StateError('No se pudo codificar una imagen.');
+      return data.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
+  }
+
+  static pdflib.PdfColor _pdfColor(int argb) =>
+      pdflib.PdfColor.fromInt(argb | 0xFF000000);
+}
+
+class _TextLayout {
+  const _TextLayout({
+    required this.width,
+    required this.height,
+    required this.lines,
+    this.png,
+  });
+
+  final double width;
+  final double height;
+  final List<_TextLine> lines;
+  final Uint8List? png;
+}
+
+class _TextLine {
+  const _TextLine(this.text, this.baseline);
+  final String text;
+  final double baseline;
 }

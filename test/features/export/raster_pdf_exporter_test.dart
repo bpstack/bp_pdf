@@ -1,0 +1,157 @@
+import 'dart:ui' as ui;
+
+import 'package:bp_pdf/features/annotation/domain/entities/annotation.dart';
+import 'package:bp_pdf/features/annotation/domain/entities/page_rect.dart';
+import 'package:bp_pdf/features/export/data/repositories/raster_pdf_exporter.dart';
+import 'package:bp_pdf/services/font_registry/font_registry.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pdfrx/pdfrx.dart';
+
+/// First page rendered at 1 px per point.
+class _Page {
+  _Page(this.width, this.height, this.rgba);
+  final int width;
+  final int height;
+  final ByteData rgba;
+
+  (int, int, int) at(int x, int y) {
+    final i = (y * width + x) * 4;
+    return (rgba.getUint8(i), rgba.getUint8(i + 1), rgba.getUint8(i + 2));
+  }
+
+  /// Number of pixels darker than mid-grey inside the area.
+  int dark(int left, int top, int w, int h) {
+    var n = 0;
+    for (var y = top; y < top + h; y++) {
+      for (var x = left; x < left + w; x++) {
+        final (r, g, b) = at(x, y);
+        if (r + g + b < 384) n++;
+      }
+    }
+    return n;
+  }
+}
+
+Future<_Page> _render(PdfDocument doc) async {
+  final page = doc.pages.first;
+  final raw = await page.render(fullWidth: page.width, fullHeight: page.height);
+  final image = await raw!.createImage();
+  final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+  return _Page(image.width, image.height, data!);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late PdfDocument source;
+
+  setUpAll(() async {
+    for (final f in FontRegistry.curado) {
+      await (FontLoader(f.family)..addFont(rootBundle.load(f.assetPath))).load();
+    }
+    await pdfrxInitialize();
+    source = await PdfDocument.openFile('test/fixtures/multipage.pdf');
+  });
+  tearDownAll(() => source.dispose());
+
+  Future<_Page> export(List<Annotation> annotations) async {
+    final bytes = await RasterPdfExporter(
+      document: source,
+      annotations: annotations,
+    ).buildBytes(dpi: 72);
+    final out = await PdfDocument.openData(bytes);
+    expect(out.pages.length, source.pages.length);
+    final page = await _render(out);
+    await out.dispose();
+    return page;
+  }
+
+  const white = Annotation.rect(
+    id: 'white',
+    pageNumber: 1,
+    rect: PageRect(x: 0, y: 0, width: 612, height: 792),
+    colorArgb: 0xFFFFFFFF,
+  );
+
+  test('a highlight is translucent and keeps the text below readable', () async {
+    const area = PageRect(x: 150, y: 70, width: 300, height: 50);
+    final plain = await _render(source);
+    final page = await export(const [
+      Annotation.highlight(id: 'h', pageNumber: 1, rect: area),
+    ]);
+    // Title of the fixture lies inside the area.
+    final before = plain.dark(150, 70, 300, 50);
+    expect(before, greaterThan(100));
+    expect(page.dark(150, 70, 300, 50), greaterThan(before ~/ 2));
+    // Empty paper turns pale yellow (40 %), not solid yellow.
+    final (r, g, b) = page.at(153, 118);
+    expect((r, g), (255, 255));
+    expect(b, inInclusiveRange(140, 165));
+  });
+
+  test('annotations are drawn in list order', () async {
+    const r = PageRect(x: 100, y: 100, width: 50, height: 50);
+    final page = await export(const [
+      Annotation.rect(id: 'r', pageNumber: 1, rect: r, colorArgb: 0xFFFFFFFF),
+      Annotation.highlight(
+          id: 'h', pageNumber: 1, rect: r, colorArgb: 0xFFFF0000, opacity: 1),
+    ]);
+    final (red, green, _) = page.at(125, 125);
+    expect(red, greaterThan(240));
+    expect(green, lessThan(15));
+  });
+
+  test('text wraps inside its box and is clipped to it', () async {
+    final page = await export(const [
+      white,
+      Annotation.text(
+        id: 't',
+        pageNumber: 1,
+        rect: PageRect(x: 40, y: 100, width: 100, height: 40),
+        text: 'Texto largo que debe partirse en varias líneas seguidas',
+        fontFamily: 'Roboto',
+        fontSize: 14,
+        colorArgb: 0xFF000000,
+      ),
+    ]);
+    expect(page.dark(40, 100, 100, 18), greaterThan(20), reason: 'line 1');
+    expect(page.dark(40, 120, 100, 16), greaterThan(20), reason: 'line 2');
+    expect(page.dark(142, 90, 300, 100), 0, reason: 'right of the box');
+    expect(page.dark(40, 142, 100, 100), 0, reason: 'below the box');
+  });
+
+  test('explicit line breaks are kept', () async {
+    final page = await export(const [
+      white,
+      Annotation.text(
+        id: 't',
+        pageNumber: 1,
+        rect: PageRect(x: 40, y: 100, width: 0, height: 0),
+        text: 'HHHH\n\nHHHH',
+        fontFamily: 'Roboto',
+        fontSize: 20,
+        colorArgb: 0xFF000000,
+      ),
+    ]);
+    // Line height is 1.2 × 20 = 24, plus 2 of padding.
+    expect(page.dark(40, 102, 100, 24), greaterThan(20));
+    expect(page.dark(40, 127, 100, 22), 0);
+    expect(page.dark(40, 150, 100, 24), greaterThan(20));
+  });
+
+  test('characters missing from the font do not break the export', () async {
+    final page = await export(const [
+      white,
+      Annotation.text(
+        id: 't',
+        pageNumber: 1,
+        rect: PageRect(x: 40, y: 100, width: 0, height: 0),
+        text: 'HHHH ✓',
+        fontFamily: 'Lato',
+        fontSize: 20,
+        colorArgb: 0xFF000000,
+      ),
+    ]);
+    expect(page.dark(40, 100, 60, 30), greaterThan(20));
+  });
+}
