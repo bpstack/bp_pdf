@@ -17,7 +17,7 @@
 
 ## ADR-001 — El nivel de seguridad del proyecto es L1
 
-- **Status:** 🔶 proposed (2026-12-26)
+- **Status:** ✅ accepted (2026-12-26)
 - **Decision:** BP PDF se revisa con el nivel de seguridad L1, declarado en la
   sección `## Security` de `AGENTS.md`.
 - **Reason:** el propietario confirma que la app no tiene login ni cuentas, no
