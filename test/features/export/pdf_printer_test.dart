@@ -5,11 +5,12 @@ import 'package:bp_pdf/features/pdf_viewer/data/datasources/pdfrx_data_source.da
 import 'package:bp_pdf/features/pdf_viewer/data/repositories/pdf_repository_impl.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pdfrx/pdfrx.dart';
+
+import '../../support/init_pdfium.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(pdfrxInitialize);
+  setUpAll(initPdfium);
 
   group('fitToPaper', () {
     // A4 at 300 dpi with ~4 mm of unprintable border.

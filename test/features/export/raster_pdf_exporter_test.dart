@@ -4,9 +4,12 @@ import 'package:bp_pdf/features/annotation/domain/entities/annotation.dart';
 import 'package:bp_pdf/features/annotation/domain/entities/page_rect.dart';
 import 'package:bp_pdf/features/export/data/repositories/raster_pdf_exporter.dart';
 import 'package:bp_pdf/services/font_registry/font_registry.dart';
+import 'package:bp_pdf/services/pdf_opener/open_pdf_bytes.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdfrx/pdfrx.dart';
+
+import '../../support/init_pdfium.dart';
 
 /// First page rendered at 1 px per point.
 class _Page {
@@ -49,7 +52,7 @@ void main() {
     for (final f in FontRegistry.curado) {
       await (FontLoader(f.family)..addFont(rootBundle.load(f.assetPath))).load();
     }
-    await pdfrxInitialize();
+    await initPdfium();
     source = await PdfDocument.openFile('test/fixtures/multipage.pdf');
   });
   tearDownAll(() => source.dispose());
@@ -59,7 +62,7 @@ void main() {
       document: source,
       annotations: annotations,
     ).buildBytes(dpi: 72);
-    final out = await PdfDocument.openData(bytes);
+    final out = await openPdfBytes(bytes, sourceName: 'exported');
     expect(out.pages.length, source.pages.length);
     final page = await _render(out);
     await out.dispose();

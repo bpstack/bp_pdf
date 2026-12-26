@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:printing/printing.dart';
 
+import '../../../../services/pdf_opener/open_pdf_bytes.dart';
 import '../../domain/repositories/pdf_printer.dart';
 
 /// Android and Linux: the `printing` plugin.
@@ -31,7 +32,7 @@ class WindowsPdfPrinter implements PdfPrinter {
 
   @override
   Future<bool> print({required Uint8List bytes, required String name}) async {
-    final doc = await PdfDocument.openData(bytes, sourceName: 'print:$name');
+    final doc = await openPdfBytes(bytes, sourceName: 'print:$name');
     try {
       final job = await _channel.invokeMapMethod<String, int>('begin', {
         'name': name,

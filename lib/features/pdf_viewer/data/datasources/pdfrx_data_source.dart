@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 
 import 'package:pdfrx/pdfrx.dart';
 
+import '../../../../services/pdf_opener/open_pdf_bytes.dart';
+
 /// Thin wrapper around the pdfrx engine for the data layer.
 ///
 /// Owns the lifecycle of a single [PdfDocument] instance. The domain does NOT
@@ -43,7 +45,7 @@ class PdfrxDataSource {
     required String sourceName,
     PdfPasswordProvider? passwordProvider,
   }) async {
-    final doc = await PdfDocument.openData(
+    final doc = await openPdfBytes(
       bytes,
       sourceName: sourceName,
       passwordProvider: passwordProvider,

@@ -11,7 +11,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:pdfrx/pdfrx.dart';
+
+import '../../support/init_pdfium.dart';
 
 Annotation _rect(String id) => Annotation.rect(
       id: id,
@@ -29,7 +30,7 @@ void main() {
   String? answer;
   String? documents;
 
-  setUpAll(pdfrxInitialize);
+  setUpAll(initPdfium);
 
   setUp(() async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
