@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=BP PDF
+GenericName=PDF editor
+GenericName[es]=Editor de PDF
+Comment=Annotate, highlight and draw on PDFs
+Comment[es]=Anota, resalta y dibuja en tus PDF
+Exec=bp-pdf
+Icon=com.bpstack.bppdf
+Terminal=false
+Categories=Office;Viewer;
+StartupWMClass=com.bpstack.bppdf
