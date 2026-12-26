@@ -16,43 +16,60 @@ class ToolPanel extends ConsumerWidget {
     final undoRedo = ref.watch(undoRedoProvider);
     final scheme = Theme.of(context).colorScheme;
 
+    // Horizontal buttons share the phone's width, so they cannot insist on the
+    // default 48 dp each; the bar's height keeps them easy to hit.
+    final buttonStyle = IconButton.styleFrom(
+      foregroundColor: scheme.onSurfaceVariant,
+      padding: horizontal ? EdgeInsets.zero : null,
+      minimumSize: horizontal ? const Size(36, 44) : null,
+      tapTargetSize: horizontal ? MaterialTapTargetSize.shrinkWrap : null,
+    );
+
     Widget btn(
       IconData icon,
       String tooltip,
       AnnotationTool t, {
       Color? activeColor,
-      String? label,
+      required String label,
     }) {
       final active = tool == t;
-      final button = Tooltip(
+      final color =
+          active ? (activeColor ?? scheme.primary) : scheme.onSurfaceVariant;
+      // Icon + small caption in a single target: no need to guess, hover or
+      // aim at the icon.
+      return Tooltip(
         message: tooltip,
         preferBelow: !horizontal,
-        child: IconButton(
-          icon: Icon(icon, size: 22),
-          isSelected: active,
-          selectedIcon: Icon(icon, size: 22, color: activeColor ?? scheme.primary),
-          style: IconButton.styleFrom(foregroundColor: scheme.onSurfaceVariant),
-          onPressed: () => ref.read(annotationToolProvider.notifier).set(t),
-        ),
-      );
-      if (label == null) return button;
-      // Icon + small caption beneath, for the most-used navigation tools.
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          button,
-          Padding(
-            padding: const EdgeInsets.only(bottom: 2),
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 9,
-                height: 1,
-                color: active ? (activeColor ?? scheme.primary) : scheme.onSurfaceVariant,
+        child: Semantics(
+          button: true,
+          selected: active,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => ref.read(annotationToolProvider.notifier).toggle(t),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 52),
+              decoration: BoxDecoration(
+                color: active ? scheme.secondaryContainer : null,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 22, color: color),
+                  const SizedBox(height: 4),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      style: TextStyle(fontSize: 11, height: 1, color: color),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-        ],
+        ),
       );
     }
 
@@ -67,40 +84,41 @@ class ToolPanel extends ConsumerWidget {
         child: IconButton(
           icon: Icon(icon, size: 22),
           onPressed: onPressed,
-          style: IconButton.styleFrom(foregroundColor: scheme.onSurfaceVariant),
+          style: buttonStyle,
         ),
       );
     }
 
     final items = [
-      // Navigation / pan
-      btn(Icons.pan_tool_outlined, 'Desplazar / hacer zoom', AnnotationTool.pan,
+      btn(Icons.pan_tool_alt_outlined, 'Desplazar la página y seleccionar anotaciones',
+          AnnotationTool.select,
           label: 'Mover'),
-      // Selection
-      btn(Icons.pan_tool_alt_outlined, 'Seleccionar · mover', AnnotationTool.select,
-          label: 'Seleccionar'),
 
       if (horizontal) _HDivider(scheme) else _VDivider(scheme),
 
       // Annotation tools
-      btn(Icons.title, 'Añadir texto', AnnotationTool.addText),
-      btn(Icons.rectangle_outlined, 'Añadir rect (tipp-ex)', AnnotationTool.addRect),
-      btn(Icons.brush_outlined, 'Dibujar a mano alzada', AnnotationTool.addStroke),
-      btn(Icons.highlight, 'Resaltar zona', AnnotationTool.addHighlight),
+      btn(Icons.title, 'Añadir texto', AnnotationTool.addText,
+          label: 'Texto'),
+      btn(Icons.rectangle_outlined, 'Tapar contenido (tipp-ex)', AnnotationTool.addRect,
+          label: 'Tapar'),
+      btn(Icons.brush_outlined, 'Dibujar a mano alzada', AnnotationTool.addStroke,
+          label: 'Dibujar'),
+      btn(Icons.highlight, 'Resaltar zona', AnnotationTool.addHighlight,
+          label: 'Resaltar'),
 
       if (horizontal) _HDivider(scheme) else _VDivider(scheme),
 
       // History
       iconAction(
         icon: Icons.undo,
-        tooltip: 'Deshacer',
+        tooltip: 'Deshacer (Ctrl+Z)',
         onPressed: undoRedo.canUndo
             ? () => ref.read(annotationsProvider.notifier).undoAnnotations()
             : null,
       ),
       iconAction(
         icon: Icons.redo,
-        tooltip: 'Rehacer',
+        tooltip: 'Rehacer (Ctrl+Y)',
         onPressed: undoRedo.canRedo
             ? () => ref.read(annotationsProvider.notifier).redoAnnotations()
             : null,
@@ -111,7 +129,7 @@ class ToolPanel extends ConsumerWidget {
       // Actions
       iconAction(
         icon: Icons.delete_outline,
-        tooltip: 'Eliminar selección',
+        tooltip: 'Eliminar selección (Supr)',
         onPressed: selectedId == null
             ? null
             : () => ref.read(annotationsProvider.notifier).removeLocal(selectedId),
@@ -122,22 +140,25 @@ class ToolPanel extends ConsumerWidget {
       return Container(
         height: 64,
         color: scheme.surfaceContainerHighest,
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [const SizedBox(width: 4), ...items, const SizedBox(width: 4)],
-          ),
+        child: Row(
+          children: [
+            for (final item in items)
+              item is _HDivider ? item : Expanded(child: item),
+          ],
         ),
       );
     }
 
     return Container(
-      width: 60,
+      width: 64,
+      height: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       color: scheme.surfaceContainerHighest,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [const SizedBox(height: 6), ...items, const SizedBox(height: 6)],
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [const SizedBox(height: 6), ...items, const SizedBox(height: 6)],
+        ),
       ),
     );
   }

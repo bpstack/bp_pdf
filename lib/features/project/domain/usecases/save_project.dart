@@ -10,6 +10,7 @@ class SaveProject {
   /// Persist the current editing session as a project.
   ///
   /// Provide the PDF via [pdfSourcePath] (desktop) or [pdfBytes] (Android SAF).
+  /// [savedPath] is the annotated PDF just written with these annotations.
   /// [annotationsJson] is the serialised output of [AnnotationStore.toJson].
   Future<EditProject> call({
     String? pdfSourcePath,
@@ -18,6 +19,7 @@ class SaveProject {
     required int pageCount,
     required String annotationsJson,
     String? existingProjectId,
+    String? savedPath,
   }) =>
       _repo.saveProject(
         pdfSourcePath: pdfSourcePath,
@@ -26,5 +28,6 @@ class SaveProject {
         pageCount: pageCount,
         annotationsJson: annotationsJson,
         existingProjectId: existingProjectId,
+        savedPath: savedPath,
       );
 }

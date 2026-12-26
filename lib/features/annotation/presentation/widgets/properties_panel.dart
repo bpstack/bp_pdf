@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/annotation_providers.dart';
 import '../../domain/entities/annotation.dart';
+import 'annotation_layer.dart';
 
 // ---------------------------------------------------------------------------
 // Public entry point
@@ -36,7 +37,7 @@ class PropertiesPanel extends ConsumerWidget {
         title = 'Estilo de texto';
         body = const _TextDefaults();
       case AnnotationTool.addRect:
-        title = 'Tipp-ex';
+        title = 'Tapar';
         body = const _RectDefaults();
       case AnnotationTool.addHighlight:
         title = 'Resaltado';
@@ -44,9 +45,6 @@ class PropertiesPanel extends ConsumerWidget {
       case AnnotationTool.addStroke:
         title = 'Trazo';
         body = const _StrokeDefaults();
-      case AnnotationTool.pan:
-        title = null;
-        body = null;
       case AnnotationTool.select:
         if (selectedId != null) {
           final ann = ref
@@ -73,7 +71,7 @@ class PropertiesPanel extends ConsumerWidget {
       color: scheme.surfaceContainerLow,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: fillWidth ? MainAxisSize.min : MainAxisSize.max,
+        mainAxisSize: MainAxisSize.min,
         children: [
           if (title != null)
             Padding(
@@ -87,15 +85,7 @@ class PropertiesPanel extends ConsumerWidget {
               ),
             ),
           const Divider(height: 1),
-          if (fillWidth)
-            Padding(padding: const EdgeInsets.all(10), child: body)
-          else
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(10),
-                child: body,
-              ),
-            ),
+          Padding(padding: const EdgeInsets.all(10), child: body),
         ],
       ),
     );
@@ -104,7 +94,7 @@ class PropertiesPanel extends ConsumerWidget {
 
   static String _titleForAnnotation(Annotation a) => switch (a) {
         TextAnnotation() => 'Texto',
-        RectAnnotation() => 'Tipp-ex',
+        RectAnnotation() => 'Tapar',
         HighlightAnnotation() => 'Resaltado',
         StrokeAnnotation() => 'Trazo',
       };
@@ -235,6 +225,15 @@ class _SelectedAnnotationProps extends ConsumerWidget {
               (annotation as TextAnnotation).copyWith(colorArgb: v),
             ),
           ),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => editTextAnnotation(
+                  context, ref, annotation as TextAnnotation),
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              label: const Text('Editar texto'),
+            ),
+          ),
         ]);
 
       case RectAnnotation(:final colorArgb, :final opacity):
@@ -322,15 +321,22 @@ class _PropsColumn extends StatelessWidget {
   }
 }
 
-// Color palette shared across all color pickers.
-const List<int> _kPalette = <int>[
-  0xFF000000, 0xFF424242, 0xFF757575, 0xFFFFFFFF,
-  0xFFE53935, 0xFFFB8C00, 0xFFFDD835, 0xFF43A047,
-  0xFF1E88E5, 0xFF039BE5, 0xFF5E35B1, 0xFFD81B60,
-  0xFF6D4C41, 0xFF00897B, 0xFF3949AB, 0xFF00ACC1,
-];
+// Few on purpose: every colour is one tap away, with its name for tooltips and
+// screen readers.
+const Map<int, String> _kPalette = {
+  0xFF000000: 'Negro',
+  0xFF757575: 'Gris',
+  0xFFFFFFFF: 'Blanco',
+  0xFFE53935: 'Rojo',
+  0xFFFB8C00: 'Naranja',
+  0xFFFFFF00: 'Amarillo',
+  0xFF43A047: 'Verde',
+  0xFF1E88E5: 'Azul',
+  0xFF5E35B1: 'Morado',
+  0xFFD81B60: 'Rosa',
+};
 
-/// Labelled color swatch that opens a compact colour-picker dialog.
+/// Labelled palette; the current colour is ticked.
 class _ColorRow extends StatelessWidget {
   const _ColorRow({
     required this.label,
@@ -344,73 +350,60 @@ class _ColorRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final scheme = Theme.of(context).colorScheme;
+    // Finger-sized in the phone's sheet; five per row in the desktop panel.
+    final size = isTouchPlatform ? 40.0 : 30.0;
+    final colors = {
+      ..._kPalette,
+      // Projects saved with other colours still show theirs.
+      if (!_kPalette.containsKey(argb)) argb: 'Color actual',
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Text(label,
-              style: Theme.of(context).textTheme.bodySmall),
-        ),
-        GestureDetector(
-          onTap: () => _pick(context),
-          child: Container(
-            width: 26,
-            height: 26,
-            decoration: BoxDecoration(
-              color: Color(argb),
-              border: Border.all(
-                color: Theme.of(context).colorScheme.outline,
+        Text(label, style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final MapEntry(key: c, value: name) in colors.entries)
+              Tooltip(
+                message: name,
+                child: Semantics(
+                  button: true,
+                  selected: c == argb,
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: c == argb ? null : () => onChange(c),
+                    child: Container(
+                      width: size,
+                      height: size,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Color(c),
+                        border: Border.all(
+                          color: c == argb ? scheme.primary : scheme.outline,
+                          width: c == argb ? 3 : 1,
+                        ),
+                      ),
+                      child: c != argb
+                          ? null
+                          : Icon(
+                              Icons.check,
+                              size: size / 2,
+                              color: Color(c).computeLuminance() > 0.4
+                                  ? Colors.black
+                                  : Colors.white,
+                            ),
+                    ),
+                  ),
+                ),
               ),
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
+          ],
         ),
       ],
     );
-  }
-
-  Future<void> _pick(BuildContext context) async {
-    final picked = await showDialog<int>(
-      context: context,
-      useRootNavigator: true,
-      builder: (ctx) => AlertDialog(
-        title: Text(label),
-        content: SizedBox(
-          width: 200,
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: _kPalette
-                .map(
-                  (c) => GestureDetector(
-                    onTap: () => Navigator.of(ctx).pop(c),
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: Color(c),
-                        border: Border.all(
-                          color: c == argb
-                              ? Theme.of(ctx).colorScheme.primary
-                              : Theme.of(ctx).colorScheme.outline,
-                          width: c == argb ? 2.5 : 1,
-                        ),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                  ),
-                )
-                .toList(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancelar'),
-          ),
-        ],
-      ),
-    );
-    if (picked != null) onChange(picked);
   }
 }
 
@@ -538,19 +531,22 @@ class _FontSizeRow extends StatefulWidget {
 }
 
 class _FontSizeRowState extends State<_FontSizeRow> {
+  static const double _min = 1;
+  static const double _max = 500;
+
   late final TextEditingController _ctrl;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = TextEditingController(text: widget.current.round().toString());
+    _ctrl = TextEditingController(text: _format(widget.current));
   }
 
   @override
   void didUpdateWidget(_FontSizeRow old) {
     super.didUpdateWidget(old);
     if (old.current != widget.current) {
-      final t = widget.current.round().toString();
+      final t = _format(widget.current);
       if (_ctrl.text != t) _ctrl.text = t;
     }
   }
@@ -561,9 +557,15 @@ class _FontSizeRowState extends State<_FontSizeRow> {
     super.dispose();
   }
 
+  static String _format(double v) =>
+      v == v.roundToDouble() ? v.round().toString() : v.toString();
+
   void _commit() {
-    final v = double.tryParse(_ctrl.text);
-    if (v != null && v > 0) widget.onChange(v);
+    final v = double.tryParse(_ctrl.text.replaceAll(',', '.'));
+    final size = v == null || v <= 0 ? widget.current : v.clamp(_min, _max);
+    _ctrl.text = _format(size);
+    // Unchanged values must not reach the store: each update is an undo step.
+    if (size != widget.current) widget.onChange(size);
   }
 
   @override
@@ -576,7 +578,13 @@ class _FontSizeRowState extends State<_FontSizeRow> {
         ),
         SizedBox(
           width: 54,
-          child: TextField(
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onFocusChange: (focused) {
+              if (!focused) _commit();
+            },
+            child: TextField(
             controller: _ctrl,
             textAlign: TextAlign.center,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -587,8 +595,9 @@ class _FontSizeRowState extends State<_FontSizeRow> {
               border: OutlineInputBorder(),
               suffix: Text('pt'),
             ),
-            onSubmitted: (_) => _commit(),
-            onEditingComplete: _commit,
+            // Enter and clicking elsewhere both unfocus, which commits.
+            onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+            ),
           ),
         ),
       ],

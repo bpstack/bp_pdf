@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -45,7 +46,7 @@ class PdfRepositoryImpl implements PdfRepository {
         projectId: projectId,
       ));
     } on Object catch (e) {
-      return Failure(_mapError(e));
+      return Failure(await _mapError(e, () => File(path).readAsBytes()));
     }
   }
 
@@ -61,7 +62,7 @@ class PdfRepositoryImpl implements PdfRepository {
       );
       return Success(_buildSession(doc, displayName));
     } on Object catch (e) {
-      return Failure(_mapError(e));
+      return Failure(await _mapError(e, () async => bytes));
     }
   }
 
@@ -104,11 +105,24 @@ class PdfRepositoryImpl implements PdfRepository {
     );
   }
 
-  PdfFailure _mapError(Object e) {
+  Future<PdfFailure> _mapError(
+    Object e,
+    Future<Uint8List> Function() readBytes,
+  ) async {
     if (e is PdfFailure) return e;
     if (e is FileSystemException) return PdfIoError(e.message);
-    final msg = e.toString();
-    return PdfInvalidFile(msg);
+    // pdfrx reports every failed open as a password problem, damaged files
+    // included, so check whether the file is encrypted at all.
+    if (e is PdfPasswordException &&
+        latin1.decode(await readBytes()).contains('/Encrypt')) {
+      return const PdfInvalidFile(
+        'El PDF está protegido con contraseña y no se puede abrir.',
+      );
+    }
+    if (e is PdfException) {
+      return const PdfInvalidFile('El archivo está dañado o no es un PDF válido.');
+    }
+    return PdfInvalidFile(e.toString());
   }
 
   String _basename(String path) {

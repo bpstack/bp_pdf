@@ -1,150 +1,92 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/errors/user_message.dart';
+import '../../domain/entities/edit_project.dart';
 import '../providers/project_providers.dart';
+import '../widgets/recent_documents.dart';
 
-/// Full-screen list of saved editing projects.
-/// Opens from ViewerScreen via [Navigator.push]; selecting a project loads it
-/// and pops back to the viewer.
+/// Full-screen list of recently edited documents.
+/// Opens from ViewerScreen via [Navigator.push]; choosing one loads it and pops
+/// back to the viewer.
 class ProjectsScreen extends ConsumerWidget {
   const ProjectsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(projectsProvider);
-
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Proyectos guardados'),
-        actions: [
-          IconButton(
-            tooltip: 'Actualizar lista',
-            icon: const Icon(Icons.refresh),
-            onPressed: () => ref.read(projectsProvider.notifier).refresh(),
+      appBar: AppBar(title: const Text('Recientes')),
+      body: ref.watch(projectsProvider).when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => Center(
+              child: Text('No se pudo cargar la lista: ${userMessage(e)}'),
+            ),
+            data: (projects) => projects.isEmpty
+                ? const Center(
+                    child: Text(
+                      'Los documentos que guardes aparecerán aquí.',
+                      textAlign: TextAlign.center,
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.all(12),
+                    itemCount: projects.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 6),
+                    itemBuilder: (_, index) {
+                      final project = projects[index];
+                      return RecentDocumentTile(
+                        project: project,
+                        onTap: () async {
+                          if (await openRecentDocument(context, ref, project) &&
+                              context.mounted) {
+                            Navigator.of(context).pop();
+                          }
+                        },
+                        trailing: IconButton(
+                          tooltip: 'Quitar de la lista',
+                          icon: const Icon(Icons.close),
+                          onPressed: () => _confirmDelete(context, ref, project),
+                        ),
+                      );
+                    },
+                  ),
           ),
-        ],
-      ),
-      body: state.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-          child: Text('Error al cargar proyectos: $e',
-              style: const TextStyle(color: Colors.red)),
-        ),
-        data: (projects) {
-          if (projects.isEmpty) {
-            return const Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.folder_open, size: 72, color: Colors.grey),
-                  SizedBox(height: 12),
-                  Text(
-                    'No hay proyectos guardados.',
-                    style: TextStyle(fontSize: 16, color: Colors.grey),
-                  ),
-                  SizedBox(height: 4),
-                  Text(
-                    'Abre un PDF y usa "Guardar proyecto" para crear uno.',
-                    style: TextStyle(color: Colors.grey),
-                  ),
-                ],
-              ),
-            );
-          }
-          return ListView.separated(
-            padding: const EdgeInsets.all(12),
-            itemCount: projects.length,
-            separatorBuilder: (context, i) => const SizedBox(height: 6),
-            itemBuilder: (context, index) {
-              final project = projects[index];
-              final dateStr = _formatDate(project.savedAt);
-              return Card(
-                child: ListTile(
-                  leading: const Icon(Icons.picture_as_pdf, size: 40),
-                  title: Text(project.name,
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(
-                    '$dateStr  •  ${project.pageCount} pág.',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      FilledButton(
-                        onPressed: () => _openProject(context, ref, index),
-                        child: const Text('Abrir'),
-                      ),
-                      const SizedBox(width: 4),
-                      IconButton(
-                        tooltip: 'Eliminar proyecto',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () =>
-                            _confirmDelete(context, ref, project.id, project.name),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          );
-        },
-      ),
     );
   }
 
-  Future<void> _openProject(
-      BuildContext context, WidgetRef ref, int index) async {
-    final projects = ref.read(projectsProvider).value;
-    if (projects == null || index >= projects.length) return;
-    final project = projects[index];
-    try {
-      await ref.read(projectsProvider.notifier).openProject(project);
-      if (context.mounted) Navigator.of(context).pop();
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al abrir proyecto: $e')),
-        );
-      }
-    }
-  }
-
   Future<void> _confirmDelete(
-      BuildContext context, WidgetRef ref, String id, String name) async {
+      BuildContext context, WidgetRef ref, EditProject project) async {
+    final closes = ref.read(projectsProvider.notifier).deletingCloses(project);
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Eliminar proyecto'),
-        content: Text('¿Eliminar "$name"? Esta acción no se puede deshacer.'),
+      builder: (ctx) => AlertDialog(
+        title: const Text('Quitar de Recientes'),
+        content: Text(
+          'Ya no podrás seguir editando las anotaciones de "${project.name}". '
+          'Tus archivos PDF no se borran.'
+          '${closes ? '\n\nEs el documento abierto ahora: se cerrará.' : ''}',
+        ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Eliminar'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Quitar'),
           ),
         ],
       ),
     );
     if (confirmed != true || !context.mounted) return;
     try {
-      await ref.read(projectsProvider.notifier).deleteProject(id);
+      await ref.read(projectsProvider.notifier).deleteProject(project);
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Error al eliminar: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo quitar: ${userMessage(e)}')),
+        );
       }
     }
-  }
-
-  String _formatDate(DateTime dt) {
-    final local = dt.toLocal();
-    return '${local.day.toString().padLeft(2, '0')}/'
-        '${local.month.toString().padLeft(2, '0')}/'
-        '${local.year}  '
-        '${local.hour.toString().padLeft(2, '0')}:'
-        '${local.minute.toString().padLeft(2, '0')}';
   }
 }

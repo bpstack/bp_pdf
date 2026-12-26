@@ -11,16 +11,7 @@ import '../../domain/repositories/project_repository.dart';
 
 /// Filesystem-backed [ProjectRepository].
 ///
-/// Layout inside the app's documents directory:
-/// ```
-/// bp_pdf/
-///   projects/
-///     <uuid>/
-///       project.json   ← metadata + serialised annotation list
-///       document.pdf   ← copy of the original PDF (original never touched)
-/// ```
-///
-/// project.json schema (version 1):
+/// One folder per document, `<root>/<uuid>/project.json`:
 /// ```json
 /// {
 ///   "schema": 1,
@@ -28,17 +19,33 @@ import '../../domain/repositories/project_repository.dart';
 ///   "name": "Documento.pdf",
 ///   "savedAt": "2026-06-03T12:00:00.000Z",
 ///   "pageCount": 5,
+///   "sourcePath": "C:/.../Documento.pdf",
+///   "saved": {"path": "C:/.../Documento_anotado.pdf", "size": 1, "modified": 1},
 ///   "annotations": [...]   <- same array as AnnotationStore JSON payload
 /// }
 /// ```
+/// Without `sourcePath` the PDF is a copy next to it, `document.pdf`: Android,
+/// where the picker gives no lasting path, and projects saved by v1.0.0.
 class ProjectRepositoryImpl implements ProjectRepository {
   static const _uuid = Uuid();
 
-  Future<Directory> get _projectsRoot async {
-    final appDocs = await getApplicationDocumentsDirectory();
-    final dir = Directory(p.join(appDocs.path, 'bp_pdf', 'projects'));
-    if (!dir.existsSync()) await dir.create(recursive: true);
-    return dir;
+  /// `Documents/bp_pdf/projects`: still the root on Android. On desktop only
+  /// read, for v1.0.0 projects: that folder is often inside OneDrive, whose
+  /// files cannot be read while it is not running.
+  Future<Directory> get _documentsRoot async => Directory(p.join(
+      (await getApplicationDocumentsDirectory()).path, 'bp_pdf', 'projects'));
+
+  Future<Directory> get _root async => Platform.isAndroid
+      ? await _documentsRoot
+      : Directory(
+          p.join((await getApplicationSupportDirectory()).path, 'recent'));
+
+  /// Folder of the entry [id], wherever it was saved.
+  Future<Directory> _entryDir(String id) async {
+    final current = Directory(p.join((await _root).path, id));
+    if (current.existsSync()) return current;
+    final old = Directory(p.join((await _documentsRoot).path, id));
+    return old.existsSync() ? old : current;
   }
 
   @override
@@ -49,72 +56,64 @@ class ProjectRepositoryImpl implements ProjectRepository {
     required int pageCount,
     required String annotationsJson,
     String? existingProjectId,
+    String? savedPath,
   }) async {
-    final root = await _projectsRoot;
     final id = existingProjectId ?? _uuid.v4();
-    final projectDir = Directory(p.join(root.path, id));
-    if (!projectDir.existsSync()) await projectDir.create(recursive: true);
+    final dir = await _entryDir(id);
+    final copy = File(p.join(dir.path, 'document.pdf'));
 
-    final pdfCopyPath = p.join(projectDir.path, 'document.pdf');
-
-    // The PDF copy already exists when overwriting a project; otherwise it must
-    // be materialised from bytes (Android SAF) or copied from the source path.
-    final copyExists = File(pdfCopyPath).existsSync();
-    if (!copyExists) {
+    String? sourcePath;
+    if (!copy.existsSync()) {
       if (pdfBytes != null) {
-        await File(pdfCopyPath).writeAsBytes(pdfBytes);
-      } else if (pdfSourcePath != null &&
-          p.canonicalize(pdfSourcePath) != p.canonicalize(pdfCopyPath)) {
-        await File(pdfSourcePath).copy(pdfCopyPath);
+        await dir.create(recursive: true);
+        await copy.writeAsBytes(pdfBytes);
+      } else if (pdfSourcePath != null) {
+        sourcePath = p.absolute(pdfSourcePath);
       } else {
         throw ArgumentError(
           'saveProject requires pdfBytes or pdfSourcePath for a new project.',
         );
       }
     }
+    await dir.create(recursive: true);
 
     // Extract the annotations array from the AnnotationStore JSON string.
     final storeJson = jsonDecode(annotationsJson) as Map<String, dynamic>;
-    final annotationsArray = storeJson['annotations'] as List<dynamic>;
-
-    final now = DateTime.now().toUtc();
     final metadata = <String, dynamic>{
       'schema': 1,
       'id': id,
       'name': pdfName,
-      'savedAt': now.toIso8601String(),
+      'savedAt': DateTime.now().toUtc().toIso8601String(),
       'pageCount': pageCount,
-      'annotations': annotationsArray,
+      'sourcePath': ?sourcePath,
+      if (savedPath != null) 'saved': _stamp(savedPath),
+      'annotations': storeJson['annotations'] as List<dynamic>,
     };
 
-    final projectJsonPath = p.join(projectDir.path, 'project.json');
-    await File(projectJsonPath).writeAsString(jsonEncode(metadata));
-
-    return EditProject(
-      id: id,
-      name: pdfName,
-      savedAt: now,
-      pageCount: pageCount,
-      pdfCopyPath: pdfCopyPath,
-      projectJsonPath: projectJsonPath,
-    );
+    final jsonFile = File(p.join(dir.path, 'project.json'));
+    // Write aside and rename, so a crash mid-write cannot corrupt the project.
+    final tmp = File('${jsonFile.path}.tmp');
+    await tmp.writeAsString(jsonEncode(metadata), flush: true);
+    await tmp.rename(jsonFile.path);
+    return _parse(dir, jsonFile);
   }
 
   @override
   Future<List<EditProject>> listProjects() async {
-    final root = await _projectsRoot;
-    if (!root.existsSync()) return [];
-
+    final roots = {(await _root).path, (await _documentsRoot).path};
     final projects = <EditProject>[];
-    await for (final entry in root.list()) {
-      if (entry is! Directory) continue;
-      final jsonFile = File(p.join(entry.path, 'project.json'));
-      if (!jsonFile.existsSync()) continue;
-      try {
-        final project = _parse(entry, jsonFile);
-        if (project != null) projects.add(project);
-      } catch (_) {
-        // skip corrupted entries
+    for (final root in roots.map(Directory.new)) {
+      if (!root.existsSync()) continue;
+      await for (final entry in root.list()) {
+        if (entry is! Directory) continue;
+        final jsonFile = File(p.join(entry.path, 'project.json'));
+        if (!jsonFile.existsSync()) continue;
+        try {
+          projects.add(_parse(entry, jsonFile));
+        } catch (_) {
+          // Damaged, or in a cloud folder that is not syncing: nothing the
+          // user can act on from here. It comes back once it can be read.
+        }
       }
     }
     projects.sort((a, b) => b.savedAt.compareTo(a.savedAt));
@@ -123,31 +122,54 @@ class ProjectRepositoryImpl implements ProjectRepository {
 
   @override
   Future<EditProject?> loadProject(String id) async {
-    final root = await _projectsRoot;
-    final projectDir = Directory(p.join(root.path, id));
-    final jsonFile = File(p.join(projectDir.path, 'project.json'));
+    final dir = await _entryDir(id);
+    final jsonFile = File(p.join(dir.path, 'project.json'));
     if (!jsonFile.existsSync()) return null;
-    return _parse(projectDir, jsonFile);
+    return _parse(dir, jsonFile);
   }
 
+  /// Removes the entry only; a PDF referenced by path is never touched.
   @override
   Future<void> deleteProject(String id) async {
-    final root = await _projectsRoot;
-    final projectDir = Directory(p.join(root.path, id));
-    if (projectDir.existsSync()) await projectDir.delete(recursive: true);
+    final dir = await _entryDir(id);
+    if (dir.existsSync()) await dir.delete(recursive: true);
   }
 
   // ---------------------------------------------------------------------------
 
-  EditProject? _parse(Directory projectDir, File jsonFile) {
+  /// Identifies the exact file written, to notice later changes from outside.
+  static Map<String, dynamic> _stamp(String path) {
+    final stat = File(path).statSync();
+    return {
+      'path': p.absolute(path),
+      'size': stat.size,
+      'modified': stat.modified.millisecondsSinceEpoch,
+    };
+  }
+
+  static String? _unchangedPath(Object? saved) {
+    if (saved is! Map) return null;
+    final path = saved['path'] as String;
+    final now = _stamp(path);
+    return now['size'] == saved['size'] && now['modified'] == saved['modified']
+        ? path
+        : null;
+  }
+
+  EditProject _parse(Directory dir, File jsonFile) {
     final raw = jsonDecode(jsonFile.readAsStringSync()) as Map<String, dynamic>;
+    final sourcePath = raw['sourcePath'] as String?;
+    final pdfPath = sourcePath ?? p.join(dir.path, 'document.pdf');
     return EditProject(
       id: raw['id'] as String,
       name: raw['name'] as String,
       savedAt: DateTime.parse(raw['savedAt'] as String),
       pageCount: raw['pageCount'] as int,
-      pdfCopyPath: p.join(projectDir.path, 'document.pdf'),
+      pdfPath: pdfPath,
       projectJsonPath: jsonFile.path,
+      ownsPdf: sourcePath == null,
+      isAvailable: File(pdfPath).existsSync(),
+      savedPath: _unchangedPath(raw['saved']),
     );
   }
 }

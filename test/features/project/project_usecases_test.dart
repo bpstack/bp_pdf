@@ -19,6 +19,7 @@ class _InMemoryProjectRepo implements ProjectRepository {
     required int pageCount,
     required String annotationsJson,
     String? existingProjectId,
+    String? savedPath,
   }) async {
     final id = existingProjectId ?? 'proj-${++_counter}';
     final project = EditProject(
@@ -26,7 +27,7 @@ class _InMemoryProjectRepo implements ProjectRepository {
       name: pdfName,
       savedAt: DateTime.now(),
       pageCount: pageCount,
-      pdfCopyPath: '/app/$id/document.pdf',
+      pdfPath: '/app/$id/document.pdf',
       projectJsonPath: '/app/$id/project.json',
     );
     _store[id] = project;

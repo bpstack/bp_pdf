@@ -9,6 +9,6 @@ void main() {
     await tester.pump();
 
     expect(find.text('BP PDF'), findsOneWidget);
-    expect(find.text('Ningún documento abierto'), findsOneWidget);
+    expect(find.text('Abre un PDF para empezar'), findsOneWidget);
   });
 }

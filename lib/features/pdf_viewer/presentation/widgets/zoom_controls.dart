@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,15 +11,26 @@ import '../providers/viewer_state_providers.dart';
 ///
 /// Both the displayed percentage and the +/- targets are derived from
 /// `controller.currentZoom` (the actual on-screen scale), so the number can
-/// never desync from the image. 100% == actual size (1:1). The percentage is
+/// never desync from the image. 100% == actual size (see [actualSizeZoom]). It is
 /// editable: type a value and press Enter to jump to it. The "fit" button snaps
 /// to fit-to-page.
 class ZoomControls extends ConsumerWidget {
   const ZoomControls({super.key});
 
+  /// pdfrx zoom at which the page has its real size. pdfrx's own 1.0 draws one
+  /// PDF point (1/72 inch) per logical pixel, but a logical pixel is 1/96 inch
+  /// on desktop and 1/160 on Android, so 1.0 looks far too small.
+  static double get actualSizeZoom => switch (defaultTargetPlatform) {
+        TargetPlatform.android || TargetPlatform.iOS => 160 / 72,
+        _ => 96 / 72,
+      };
+
+  static int toPercent(double zoom) => (zoom / actualSizeZoom * 100).round();
+  static double fromPercent(double percent) => percent / 100 * actualSizeZoom;
+
   static const double step = 1.25;
-  static const double minZoom = 0.1; // 10%
-  static const double maxZoom = 10.0; // 1000%
+  static const double minZoom = 0.1;
+  static const double maxZoom = 10.0;
 
   static Future<void> zoomTo(PdfViewerController controller, double target) {
     final clamped = target.clamp(minZoom, maxZoom);
@@ -104,7 +116,7 @@ class _ZoomPercentFieldState extends ConsumerState<_ZoomPercentField> {
 
   void _syncToLive() {
     final zoom = ref.read(currentZoomProvider);
-    _controllerText.text = zoom > 0 ? '${(zoom * 100).round()}' : '';
+    _controllerText.text = zoom > 0 ? '${ZoomControls.toPercent(zoom)}' : '';
   }
 
   void _submit(String raw) {
@@ -116,7 +128,7 @@ class _ZoomPercentFieldState extends ConsumerState<_ZoomPercentField> {
       _syncToLive();
       return;
     }
-    ZoomControls.zoomTo(viewer, value / 100);
+    ZoomControls.zoomTo(viewer, ZoomControls.fromPercent(value));
     _focus.unfocus();
   }
 
@@ -127,7 +139,7 @@ class _ZoomPercentFieldState extends ConsumerState<_ZoomPercentField> {
 
     // Keep the field in sync with the live scale unless the user is editing.
     if (!_focus.hasFocus) {
-      final text = ready ? '${(zoom * 100).round()}' : '';
+      final text = ready ? '${ZoomControls.toPercent(zoom)}' : '';
       if (_controllerText.text != text) {
         _controllerText.value = TextEditingValue(
           text: text,

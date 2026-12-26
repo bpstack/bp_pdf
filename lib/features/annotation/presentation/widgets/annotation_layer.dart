@@ -1,14 +1,21 @@
 import 'dart:math' show min, max;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdfrx/pdfrx.dart';
 
+import '../../../../services/font_registry/annotation_text_style.dart';
 import '../../domain/entities/annotation.dart';
 import '../../domain/entities/page_rect.dart';
 import '../../domain/entities/pdf_point.dart';
 import '../painters/stroke_painter.dart';
 import '../providers/annotation_providers.dart';
+
+bool get isTouchPlatform =>
+    defaultTargetPlatform == TargetPlatform.android ||
+    defaultTargetPlatform == TargetPlatform.iOS;
 
 /// Per-page overlay widget. Returned by [PdfViewerParams.pageOverlaysBuilder]
 /// for every visible page; renders all annotations of that page on top of
@@ -48,6 +55,10 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
   // (from the previous frame) to position the resize handle correctly even
   // when the annotation is auto-sized (e.g. text with rect.width == 0).
   final Map<String, GlobalKey> _keys = {};
+
+  // Box being drawn with the cover / highlight tools, in overlay pixels.
+  Offset? _boxStart;
+  Offset? _boxEnd;
 
   GlobalKey _keyFor(String id) => _keys.putIfAbsent(id, GlobalKey.new);
 
@@ -94,11 +105,16 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
   void _onMoveEnd(String id, double scale) {
     final a = ref.read(annotationsProvider).where((a) => a.id == id).firstOrNull;
     if (a != null && (_moveDx != 0 || _moveDy != 0)) {
+      // Keep it on the page: outside, it could no longer be grabbed and would
+      // be missing from the export.
+      final rendered = _renderedSize(id);
+      final w = a.rect.width > 0 ? a.rect.width : (rendered?.width ?? 0) / scale;
+      final h = a.rect.height > 0 ? a.rect.height : (rendered?.height ?? 0) / scale;
       ref.read(annotationsProvider.notifier).moveLocal(
             id,
             a.rect.copyWith(
-              x: a.rect.x + _moveDx / scale,
-              y: a.rect.y + _moveDy / scale,
+              x: (a.rect.x + _moveDx / scale).clamp(0.0, max(0.0, page.width - w)),
+              y: (a.rect.y + _moveDy / scale).clamp(0.0, max(0.0, page.height - h)),
             ),
           );
     }
@@ -138,37 +154,45 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
           _ => MouseCursor.defer,
         };
 
-        // pdfrx composes page overlays as siblings ON TOP of its InteractiveViewer
-        // (not inside it), and a Stack hit-test stops at the first hit child.
-        // So whenever the overlay is hittable, pan/zoom can't reach pdfrx over the
-        // page. In the pan/hand tool we make the whole overlay pointer-transparent
-        // (IgnorePointer) so pdfrx receives pan AND pinch-zoom over the content;
-        // annotation tools keep the overlay active (then pan/zoom needs the hand tool).
-        final isPanTool = tool == AnnotationTool.pan;
-
-        return IgnorePointer(
-          ignoring: isPanTool,
-          child: MouseRegion(
+        // pdfrx composes page overlays as siblings ON TOP of its scroll surface,
+        // and a Stack hit-test stops at the first hit child. With the select
+        // tool only the annotations themselves are hittable, so dragging or
+        // pinching anywhere else reaches pdfrx natively. The add tools do cover
+        // the whole page.
+        return MouseRegion(
+          hitTestBehavior: HitTestBehavior.deferToChild,
           cursor: cursor,
           child: Stack(
             clipBehavior: Clip.none,
             children: <Widget>[
-              // Background tap layer: places new annotations for the add tools,
-              // and deselects (tap on empty space) for the select tool. Sits at
-              // the bottom of the Stack, so taps on existing annotations hit
-              // their own (opaque) GestureDetector first.
+              // Tap layer that places new annotations.
               if (tool == AnnotationTool.addText ||
                   tool == AnnotationTool.addRect ||
-                  tool == AnnotationTool.addHighlight ||
-                  tool == AnnotationTool.select)
+                  tool == AnnotationTool.addHighlight)
                 Positioned.fill(
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTapUp: (details) =>
                         _onBackgroundTap(context, details.localPosition, scale),
+                    // Text has no box to draw: only a position.
+                    dragStartBehavior: DragStartBehavior.down,
+                    onPanStart: tool == AnnotationTool.addText
+                        ? null
+                        : (d) => setState(() {
+                              _boxStart = d.localPosition;
+                              _boxEnd = d.localPosition;
+                            }),
+                    onPanUpdate: tool == AnnotationTool.addText
+                        ? null
+                        : (d) => setState(() => _boxEnd = d.localPosition),
+                    onPanEnd: tool == AnnotationTool.addText
+                        ? null
+                        : (_) => _commitBox(scale),
+                    onPanCancel: _clearBox,
                     child: const SizedBox.expand(),
                   ),
                 ),
+              if (_boxStart != null && _boxEnd != null) _buildBoxPreview(tool),
 
               // Existing annotations + resize handles (separate Positioned so
               // they never compete with the move GestureDetector).
@@ -186,7 +210,6 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
                   child: _StrokeDrawingLayer(page: page, scale: scale),
                 ),
             ],
-          ),
           ),
         );
       },
@@ -221,9 +244,11 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
     final moveOffX = _movingId == a.id ? _moveDx : 0.0;
     final moveOffY = _movingId == a.id ? _moveDy : 0.0;
 
-    // Centre the 14×14 handle on the bottom-right corner.
-    final left = (a.rect.x * scale + moveOffX + effWpx - 7).clamp(0.0, double.infinity);
-    final top  = (a.rect.y * scale + moveOffY + effHpx - 7).clamp(0.0, double.infinity);
+    // Centre the handle on the bottom-right corner. The visible square is small
+    // but its touch area is finger-sized on mobile.
+    final touch = isTouchPlatform ? 40.0 : 20.0;
+    final left = a.rect.x * scale + moveOffX + effWpx - touch / 2;
+    final top = a.rect.y * scale + moveOffY + effHpx - touch / 2;
 
     return Positioned(
       left: left,
@@ -233,13 +258,21 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
         onPanStart: (_) => _onResizeStart(a.id, scale),
         onPanUpdate: (d) => _onResizeUpdate(a.id, d.delta.dx, d.delta.dy),
         onPanEnd: (_) => _onResizeEnd(a.id, scale),
-        child: Container(
-          width: 14,
-          height: 14,
-          decoration: BoxDecoration(
-            color: Colors.indigoAccent,
-            border: Border.all(color: Colors.white, width: 1.5),
-            borderRadius: BorderRadius.circular(3),
+        child: MouseRegion(
+          cursor: SystemMouseCursors.resizeDownRight,
+          child: SizedBox.square(
+            dimension: touch,
+            child: Center(
+              child: Container(
+                width: 14,
+                height: 14,
+                decoration: BoxDecoration(
+                  color: Colors.indigoAccent,
+                  border: Border.all(color: Colors.white, width: 1.5),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -292,29 +325,93 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
     );
   }
 
+  void _clearBox() {
+    if (_boxStart == null) return;
+    setState(() { _boxStart = null; _boxEnd = null; });
+  }
+
+  Widget _buildBoxPreview(AnnotationTool tool) {
+    final (argb, opacity) = _boxStyle(tool);
+    return Positioned.fromRect(
+      rect: Rect.fromPoints(_boxStart!, _boxEnd!),
+      child: IgnorePointer(
+        child: _RectAnnotationVisual(
+          colorArgb: argb,
+          opacity: opacity,
+          isSelected: true,
+        ),
+      ),
+    );
+  }
+
+  (int, double) _boxStyle(AnnotationTool tool) {
+    if (tool == AnnotationTool.addHighlight) {
+      final s = ref.read(highlightStyleProvider);
+      return (s.colorArgb, s.opacity);
+    }
+    final s = ref.read(rectStyleProvider);
+    return (s.colorArgb, s.opacity);
+  }
+
+  void _commitBox(double scale) {
+    final start = _boxStart;
+    final end = _boxEnd;
+    _clearBox();
+    if (start == null || end == null) return;
+    // The pointer can leave the page mid-drag.
+    final box = Rect.fromPoints(start / scale, end / scale)
+        .intersect(Offset.zero & Size(page.width, page.height));
+    if (box.width < 3 || box.height < 3) return;
+    _addBox(PageRect(
+        x: box.left, y: box.top, width: box.width, height: box.height));
+  }
+
+  /// Adds a cover or highlight box, depending on the active tool, and selects it.
+  void _addBox(PageRect rect) {
+    final tool = ref.read(annotationToolProvider);
+    final (argb, opacity) = _boxStyle(tool);
+    final id = 'a-${DateTime.now().microsecondsSinceEpoch}';
+    ref.read(annotationsProvider.notifier).addLocal(
+          tool == AnnotationTool.addHighlight
+              ? Annotation.highlight(
+                  id: id,
+                  pageNumber: page.pageNumber,
+                  rect: rect,
+                  colorArgb: argb,
+                  opacity: opacity,
+                )
+              : Annotation.rect(
+                  id: id,
+                  pageNumber: page.pageNumber,
+                  rect: rect,
+                  colorArgb: argb,
+                  opacity: opacity,
+                ),
+        );
+    ref.read(annotationToolProvider.notifier).set(AnnotationTool.select);
+    ref.read(selectedAnnotationProvider.notifier).set(id);
+  }
+
   Future<void> _onBackgroundTap(
     BuildContext context,
     Offset localPosition,
     double scale,
   ) async {
     final tool = ref.read(annotationToolProvider);
-    if (tool == AnnotationTool.select) {
-      ref.read(selectedAnnotationProvider.notifier).clear();
-      return;
-    }
-
     final double xPoints = localPosition.dx / scale;
     final double yPoints = localPosition.dy / scale;
-    const double defaultRectW = 150;
-    const double defaultRectH = 40;
+    // Pages can be smaller than the default box.
+    final double defaultRectW = min(150, page.width);
+    final double defaultRectH = min(40, page.height);
     final double clampedX = xPoints.clamp(0, page.width.toDouble());
     final double clampedY = yPoints.clamp(0, page.height.toDouble());
     final double clampedRectX = xPoints.clamp(0, page.width - defaultRectW);
     final double clampedRectY = yPoints.clamp(0, page.height - defaultRectH);
-    final id = 'a-${DateTime.now().microsecondsSinceEpoch}';
 
     if (tool == AnnotationTool.addText) {
+      final id = 'a-${DateTime.now().microsecondsSinceEpoch}';
       final text = await showAnnotationTextDialog(context, initialText: '');
+      if (!mounted) return;
       ref.read(annotationToolProvider.notifier).set(AnnotationTool.select);
       if (text == null || text.trim().isEmpty) return;
       final style = ref.read(textStyleProvider);
@@ -328,28 +425,9 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
             colorArgb: style.colorArgb,
           ));
       ref.read(selectedAnnotationProvider.notifier).set(id);
-    } else if (tool == AnnotationTool.addRect) {
-      final style = ref.read(rectStyleProvider);
-      ref.read(annotationsProvider.notifier).addLocal(Annotation.rect(
-            id: id,
-            pageNumber: page.pageNumber,
-            rect: PageRect(x: clampedRectX, y: clampedRectY, width: defaultRectW, height: defaultRectH),
-            colorArgb: style.colorArgb,
-            opacity: style.opacity,
-          ));
-      ref.read(annotationToolProvider.notifier).set(AnnotationTool.select);
-      ref.read(selectedAnnotationProvider.notifier).set(id);
-    } else if (tool == AnnotationTool.addHighlight) {
-      final style = ref.read(highlightStyleProvider);
-      ref.read(annotationsProvider.notifier).addLocal(Annotation.highlight(
-            id: id,
-            pageNumber: page.pageNumber,
-            rect: PageRect(x: clampedRectX, y: clampedRectY, width: defaultRectW, height: defaultRectH),
-            colorArgb: style.colorArgb,
-            opacity: style.opacity,
-          ));
-      ref.read(annotationToolProvider.notifier).set(AnnotationTool.select);
-      ref.read(selectedAnnotationProvider.notifier).set(id);
+    } else {
+      _addBox(PageRect(
+          x: clampedRectX, y: clampedRectY, width: defaultRectW, height: defaultRectH));
     }
   }
 }
@@ -365,6 +443,19 @@ Future<String?> showAnnotationTextDialog(
     useRootNavigator: true,
     builder: (_) => _TextInputDialog(initialText: initialText),
   );
+}
+
+/// Lets the user rewrite [a]; leaving it empty removes it.
+Future<void> editTextAnnotation(
+    BuildContext context, WidgetRef ref, TextAnnotation a) async {
+  final annotations = ref.read(annotationsProvider.notifier);
+  final text = await showAnnotationTextDialog(context, initialText: a.text);
+  if (text == null || text.trim() == a.text) return;
+  if (text.trim().isEmpty) {
+    annotations.removeLocal(a.id);
+  } else {
+    annotations.updateLocal(a.copyWith(text: text.trim()));
+  }
 }
 
 class _TextInputDialog extends StatefulWidget {
@@ -437,6 +528,8 @@ class _StrokeDrawingLayerState extends ConsumerState<_StrokeDrawingLayer> {
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      // Start the ink where the pointer went down, not after the drag slop.
+      dragStartBehavior: DragStartBehavior.down,
       onPanStart: (d) => setState(() {
         _screenPoints
           ..clear()
@@ -466,7 +559,11 @@ class _StrokeDrawingLayerState extends ConsumerState<_StrokeDrawingLayer> {
 
     // Convert screen pixels → PDF points (page-absolute)
     final pdfPoints = _screenPoints
-        .map((p) => PagePoint(x: p.dx / scale, y: p.dy / scale))
+        // The pointer can leave the page mid-stroke.
+        .map((p) => PagePoint(
+              x: (p.dx / scale).clamp(0.0, page.width),
+              y: (p.dy / scale).clamp(0.0, page.height),
+            ))
         .toList(growable: false);
 
     // Bounding box with a small padding equal to half stroke width
@@ -481,10 +578,10 @@ class _StrokeDrawingLayerState extends ConsumerState<_StrokeDrawingLayer> {
 
     final strokeStyle = ref.read(strokeStyleProvider);
     final pad = strokeStyle.strokeWidth / 2;
-    final boxX = (minX - pad).clamp(0.0, page.width);
-    final boxY = (minY - pad).clamp(0.0, page.height);
-    final boxW = ((maxX - minX + pad * 2)).clamp(1.0, page.width - boxX);
-    final boxH = ((maxY - minY + pad * 2)).clamp(1.0, page.height - boxY);
+    final boxX = max(0.0, minX - pad);
+    final boxY = max(0.0, minY - pad);
+    final boxW = max(1.0, min(page.width, maxX + pad) - boxX);
+    final boxH = max(1.0, min(page.height, maxY + pad) - boxY);
 
     final id = 'a-${DateTime.now().microsecondsSinceEpoch}';
     ref.read(annotationsProvider.notifier).addLocal(Annotation.stroke(
@@ -530,30 +627,22 @@ class _AnnotationWidget extends ConsumerWidget {
   final void Function(double dx, double dy) onMoveUpdate;
   final void Function(String id, double scale) onMoveEnd;
 
-  Future<void> _editText(BuildContext context, WidgetRef ref) async {
-    final a = annotation;
-    if (a is! TextAnnotation) return;
-    final text = await showAnnotationTextDialog(context, initialText: a.text);
-    if (text == null) return;
-    if (text.trim().isEmpty) {
-      ref.read(annotationsProvider.notifier).removeLocal(a.id);
-    } else {
-      ref.read(annotationsProvider.notifier).updateLocal(a.copyWith(text: text.trim()));
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tool = ref.watch(annotationToolProvider);
     final a = annotation;
-    final canDrag = tool == AnnotationTool.select;
+    // On touch, only the selected annotation can be dragged: otherwise a scroll
+    // that happens to start on one would move it by accident.
+    final canDrag = tool == AnnotationTool.select &&
+        (isSelected || !isTouchPlatform);
 
     final Widget visual = switch (a) {
       TextAnnotation(:final fontFamily, :final fontSize, :final colorArgb, :final text) =>
         _TextAnnotationVisual(
           text: text,
           fontFamily: fontFamily,
-          fontSize: fontSize * scale,
+          fontSize: fontSize,
+          scale: scale,
           colorArgb: colorArgb,
           isSelected: isSelected,
           autoSize: autoSizeText,
@@ -588,17 +677,22 @@ class _AnnotationWidget extends ConsumerWidget {
         ),
     };
 
-    // In pan mode let touches fall through to pdfrx's scroll/pinch handler.
-    final isPan = tool == AnnotationTool.pan;
-
     return GestureDetector(
-      behavior: isPan ? HitTestBehavior.translucent : HitTestBehavior.opaque,
-      onTap: isPan ? null : () => ref.read(selectedAnnotationProvider.notifier).set(a.id),
-      onDoubleTap: isPan || a is! TextAnnotation ? null : () => _editText(context, ref),
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        ref.read(annotationToolProvider.notifier).set(AnnotationTool.select);
+        ref.read(selectedAnnotationProvider.notifier).set(a.id);
+      },
+      onDoubleTap: a is! TextAnnotation
+          ? null
+          : () => editTextAnnotation(context, ref, a),
       onPanStart: canDrag ? (_) => onMoveStart(a.id) : null,
       onPanUpdate: canDrag ? (d) => onMoveUpdate(d.delta.dx, d.delta.dy) : null,
       onPanEnd: canDrag ? (_) => onMoveEnd(a.id, scale) : null,
-      child: visual,
+      child: MouseRegion(
+        cursor: canDrag ? SystemMouseCursors.move : MouseCursor.defer,
+        child: visual,
+      ),
     );
   }
 }
@@ -612,6 +706,7 @@ class _TextAnnotationVisual extends StatelessWidget {
     required this.text,
     required this.fontFamily,
     required this.fontSize,
+    required this.scale,
     required this.colorArgb,
     required this.isSelected,
     required this.autoSize,
@@ -620,6 +715,7 @@ class _TextAnnotationVisual extends StatelessWidget {
   final String text;
   final String fontFamily;
   final double fontSize;
+  final double scale;
   final int colorArgb;
   final bool isSelected;
   /// When true the widget shrink-wraps to fit the text (no explicit parent width).
@@ -629,20 +725,26 @@ class _TextAnnotationVisual extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inner = Container(
-      decoration: BoxDecoration(
+      // Foreground: a background border would add padding and shift the text
+      // every time the annotation is selected.
+      foregroundDecoration: BoxDecoration(
         border: isSelected
             ? Border.all(color: Colors.indigoAccent, width: 1.5)
             : null,
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+      padding: EdgeInsets.symmetric(
+        horizontal: kTextPaddingX * scale,
+        vertical: kTextPaddingY * scale,
+      ),
       child: Text(
         text,
         softWrap: true,
-        style: TextStyle(
+        // The system font scale must not change what gets exported.
+        textScaler: TextScaler.noScaling,
+        style: annotationTextStyle(
           fontFamily: fontFamily,
-          fontSize: fontSize,
-          color: Color(colorArgb),
-          height: 1.2,
+          fontSize: fontSize * scale,
+          colorArgb: colorArgb,
         ),
       ),
     );

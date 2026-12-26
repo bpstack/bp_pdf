@@ -1,15 +1,17 @@
-/// An editing project: a saved copy of a PDF plus its annotation snapshot.
+/// A recently edited document: where its PDF is plus its editable annotations.
 ///
-/// All paths are absolute filesystem paths inside the app's documents dir.
-/// The original PDF is never referenced here — it was copied at save time.
+/// All paths are absolute filesystem paths.
 class EditProject {
   const EditProject({
     required this.id,
     required this.name,
     required this.savedAt,
     required this.pageCount,
-    required this.pdfCopyPath,
+    required this.pdfPath,
     required this.projectJsonPath,
+    this.ownsPdf = false,
+    this.isAvailable = true,
+    this.savedPath,
   });
 
   final String id;
@@ -17,9 +19,20 @@ class EditProject {
   final DateTime savedAt;
   final int pageCount;
 
-  /// Absolute path to the PDF copy stored inside the app.
-  final String pdfCopyPath;
+  /// The PDF to open: the user's original file, or the app's own copy when
+  /// [ownsPdf] (Android gives no path; projects saved by v1.0.0 have one too).
+  final String pdfPath;
 
-  /// Absolute path to the project JSON (metadata + annotations).
+  /// Absolute path to the JSON (metadata + annotations).
   final String projectJsonPath;
+
+  /// Whether [pdfPath] is a copy that goes away with this entry.
+  final bool ownsPdf;
+
+  /// `false` when the PDF is no longer at [pdfPath].
+  final bool isAvailable;
+
+  /// The annotated PDF written from this entry, or `null` if there is none or
+  /// it has changed since (so it no longer matches these annotations).
+  final String? savedPath;
 }

@@ -27,11 +27,13 @@ class PdfrxDataSource {
     String path, {
     PdfPasswordProvider? passwordProvider,
   }) async {
-    await _close();
+    // Open first, close after: if the new file is invalid the current document
+    // must stay usable.
     final doc = await PdfDocument.openFile(
       path,
       passwordProvider: passwordProvider,
     );
+    await _close();
     _document = doc;
     return doc;
   }
@@ -41,12 +43,12 @@ class PdfrxDataSource {
     required String sourceName,
     PdfPasswordProvider? passwordProvider,
   }) async {
-    await _close();
     final doc = await PdfDocument.openData(
       bytes,
       sourceName: sourceName,
       passwordProvider: passwordProvider,
     );
+    await _close();
     _document = doc;
     _sourceBytes = bytes;
     return doc;

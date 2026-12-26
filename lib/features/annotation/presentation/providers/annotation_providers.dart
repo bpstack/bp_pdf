@@ -166,18 +166,22 @@ final highlightStyleProvider =
 // ---------------------------------------------------------------------------
 
 /// Tool currently active in the editor.
-/// [pan] enables PDF scroll/pinch-zoom (mobile default).
-enum AnnotationTool { pan, select, addText, addRect, addStroke, addHighlight }
+///
+/// [select] is the neutral tool: dragging empty space scrolls, pinching zooms
+/// and tapping an annotation selects it.
+enum AnnotationTool { select, addText, addRect, addStroke, addHighlight }
 
 class AnnotationToolNotifier extends Notifier<AnnotationTool> {
   @override
-  AnnotationTool build() {
-    final isMobile = defaultTargetPlatform == TargetPlatform.android ||
-        defaultTargetPlatform == TargetPlatform.iOS;
-    return isMobile ? AnnotationTool.pan : AnnotationTool.select;
-  }
+  AnnotationTool build() => AnnotationTool.select;
 
   void set(AnnotationTool tool) => state = tool;
+
+  /// Activates [tool], or goes back to [AnnotationTool.select] if it already is.
+  void toggle(AnnotationTool tool) =>
+      state = state == tool ? AnnotationTool.select : tool;
+
+  void reset() => state = AnnotationTool.select;
 }
 
 final annotationToolProvider =
@@ -252,18 +256,41 @@ class AnnotationsNotifier extends Notifier<List<Annotation>> {
   }
 
   /// Sync state from the store. Call after [AnnotationStore.loadFromJson].
-  void restoreFromStore() => _refresh();
+  void restoreFromStore() {
+    _refresh();
+    ref.read(savedAnnotationsProvider.notifier).set(state);
+  }
 
   /// Drop every annotation. Called when a new document is opened.
   void clearAll() {
     ref.read(annotationStoreProvider).clear();
     ref.read(selectedAnnotationProvider.notifier).clear();
     _refresh();
+    ref.read(savedAnnotationsProvider.notifier).set(state);
   }
 }
 
 final annotationsProvider =
     NotifierProvider<AnnotationsNotifier, List<Annotation>>(AnnotationsNotifier.new);
+
+/// Annotations as they were when last saved, exported or loaded.
+class SavedAnnotationsNotifier extends Notifier<List<Annotation>> {
+  @override
+  List<Annotation> build() => const [];
+
+  void set(List<Annotation> annotations) => state = annotations;
+}
+
+final savedAnnotationsProvider =
+    NotifierProvider<SavedAnnotationsNotifier, List<Annotation>>(
+        SavedAnnotationsNotifier.new);
+
+/// True when there is annotation work that would be lost by closing the
+/// document. Compared by value, so undoing back to the saved state is clean.
+final hasUnsavedChangesProvider = Provider<bool>((ref) => !listEquals(
+      ref.watch(annotationsProvider),
+      ref.watch(savedAnnotationsProvider),
+    ));
 
 /// All annotations on a given page (1-based). Selector on top of the
 /// list provider — used by the per-page overlay widget.

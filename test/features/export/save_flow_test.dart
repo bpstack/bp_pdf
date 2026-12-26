@@ -1,0 +1,245 @@
+import 'dart:io';
+
+import 'package:bp_pdf/features/annotation/domain/entities/annotation.dart';
+import 'package:bp_pdf/features/annotation/domain/entities/page_rect.dart';
+import 'package:bp_pdf/features/annotation/presentation/providers/annotation_providers.dart';
+import 'package:bp_pdf/features/export/presentation/providers/export_providers.dart';
+import 'package:bp_pdf/features/pdf_viewer/presentation/providers/pdf_session_provider.dart';
+import 'package:bp_pdf/features/project/presentation/providers/project_providers.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:pdfrx/pdfrx.dart';
+
+Annotation _rect(String id) => Annotation.rect(
+      id: id,
+      pageNumber: 1,
+      rect: const PageRect(x: 10, y: 10, width: 50, height: 50),
+      colorArgb: 0xFF000000,
+    );
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory dir;
+  late String original;
+  late ProviderContainer c;
+  late List<String> asked;
+  String? answer;
+  String? documents;
+
+  setUpAll(pdfrxInitialize);
+
+  setUp(() async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    dir = await Directory.systemTemp.createTemp('bp_pdf_save');
+    original = p.join(dir.path, 'informe.pdf');
+    // Projects go to a throwaway "Documents" folder.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+            const MethodChannel('plugins.flutter.io/path_provider'),
+            (_) async => documents);
+    documents = p.join(dir.path, 'docs');
+    await File('test/fixtures/sample.pdf').copy(original);
+    asked = [];
+    answer = p.join(dir.path, 'copia.pdf');
+    c = ProviderContainer(overrides: [
+      savePathPickerProvider.overrideWithValue((name) async {
+        asked.add(name);
+        return answer;
+      }),
+    ]);
+    final result =
+        await c.read(pdfRepositoryProvider).openPdfFromPath(original);
+    c.read(pdfSessionProvider.notifier).set(result.valueOrNull!);
+  });
+
+  tearDown(() async {
+    debugDefaultTargetPlatformOverride = null;
+    await c.read(pdfRepositoryProvider).close();
+    c.dispose();
+    await dir.delete(recursive: true);
+  });
+
+  ExportNotifier exporter() => c.read(exportProvider.notifier);
+  AnnotationsNotifier annotations() => c.read(annotationsProvider.notifier);
+
+  test('asks once, then keeps updating the same file', () async {
+    expect(c.read(canSaveFileProvider), isFalse);
+    annotations().addLocal(_rect('a'));
+    expect(c.read(canSaveFileProvider), isTrue);
+    expect(c.read(hasUnsavedChangesProvider), isTrue);
+
+    expect(await exporter().save(dpi: 72), isTrue);
+    expect(c.read(exportProvider).hasError, isFalse);
+    expect(asked, ['informe_anotado.pdf']);
+    expect(c.read(canSaveFileProvider), isFalse);
+    expect(c.read(hasUnsavedChangesProvider), isFalse);
+    final first = await File(answer!).readAsBytes();
+
+    annotations().addLocal(_rect('b'));
+    expect(await exporter().save(dpi: 72), isTrue);
+    expect(asked, hasLength(1));
+    expect(await File(answer!).readAsBytes(), isNot(first));
+
+    expect(await exporter().save(saveAs: true, dpi: 72), isTrue);
+    expect(asked, hasLength(2));
+    expect(dir.listSync().where((f) => f.path.endsWith('.tmp')), isEmpty);
+  });
+
+  test('a saved document shows up once in the projects list', () async {
+    annotations().addLocal(_rect('a'));
+    await exporter().save(dpi: 72);
+    annotations().addLocal(_rect('b'));
+    await exporter().save(dpi: 72);
+
+    expect(exporter().addedToRecents, isTrue);
+    final project = (await c.read(projectsProvider.future)).single;
+    expect(project.name, 'informe.pdf');
+
+    // Reopening it brings the annotations back, still editable.
+    annotations().clearAll();
+    await c.read(projectsProvider.notifier).openProject(project);
+    expect(c.read(annotationsProvider).map((a) => a.id), ['a', 'b']);
+  });
+
+  test('the PDF counts as saved even if the project cannot be', () async {
+    await File(documents!).writeAsString('a file where a folder should be');
+    annotations().addLocal(_rect('a'));
+    await exporter().save(dpi: 72);
+    expect(c.read(exportProvider).hasError, isFalse);
+    expect(File(answer!).existsSync(), isTrue);
+    expect(exporter().addedToRecents, isFalse);
+    expect(c.read(hasUnsavedChangesProvider), isFalse);
+  });
+
+  test('recents remember the path of the PDF, without copying it', () async {
+    annotations().addLocal(_rect('a'));
+    await exporter().save(dpi: 72);
+    final recent = (await c.read(projectsProvider.future)).single;
+    expect(p.equals(recent.pdfPath, original), isTrue);
+    expect(recent.isAvailable, isTrue);
+    final copies = Directory(documents!)
+        .listSync(recursive: true)
+        .where((f) => f.path.endsWith('.pdf'));
+    expect(copies, isEmpty);
+
+    // Removing it from the list keeps the file and the open document.
+    await c.read(projectsProvider.notifier).deleteProject(recent);
+    expect(await c.read(projectsProvider.future), isEmpty);
+    expect(File(original).existsSync(), isTrue);
+    expect(c.read(pdfSessionProvider), isNotNull);
+  });
+
+  test('the saved PDF leads back to its editable annotations', () async {
+    annotations().addLocal(_rect('a'));
+    await exporter().save(dpi: 72);
+    final notifier = c.read(projectsProvider.notifier);
+    expect((await notifier.findBySavedPath(answer!))?.name, 'informe.pdf');
+    expect(await notifier.findBySavedPath(original), isNull);
+
+    // Changed by another program: its contents win over our annotations.
+    await File(answer!).writeAsString('otro', mode: FileMode.append);
+    expect(await notifier.findBySavedPath(answer!), isNull);
+  });
+
+  test('a moved PDF is flagged and leaves the open document alone', () async {
+    annotations().addLocal(_rect('a'));
+    await exporter().save(dpi: 72);
+    await c.read(pdfRepositoryProvider).openPdfFromPath(answer!);
+    await File(original).rename(p.join(dir.path, 'movido.pdf'));
+
+    await c.read(projectsProvider.notifier).refresh();
+    final recent = (await c.read(projectsProvider.future)).single;
+    expect(recent.isAvailable, isFalse);
+    await expectLater(
+        c.read(projectsProvider.notifier).openProject(recent), throwsStateError);
+    expect(c.read(annotationsProvider), hasLength(1));
+  });
+
+  test('projects saved by v1.0.0 still open; unreadable ones are skipped',
+      () async {
+    Future<void> old(String id, String json) async {
+      final folder = Directory(p.join(documents!, 'bp_pdf', 'projects', id));
+      await folder.create(recursive: true);
+      await File(original).copy(p.join(folder.path, 'document.pdf'));
+      await File(p.join(folder.path, 'project.json')).writeAsString(json);
+    }
+
+    await old('viejo', '{"schema":1,"id":"viejo","name":"viejo.pdf",'
+        '"savedAt":"2026-06-01T10:00:00.000Z","pageCount":1,"annotations":[]}');
+    await old('roto', '');
+
+    final recent = (await c.read(projectsProvider.future)).single;
+    expect(recent.name, 'viejo.pdf');
+    await c.read(projectsProvider.notifier).openProject(recent);
+    expect(c.read(pdfSessionProvider)!.projectId, 'viejo');
+
+    // Saving again updates that same entry.
+    annotations().addLocal(_rect('a'));
+    await c.read(projectsProvider.notifier).saveCurrentSession();
+    expect((await c.read(projectsProvider.future)).single.id, 'viejo');
+  });
+
+  test('cancelling the dialog saves nothing', () async {
+    annotations().addLocal(_rect('a'));
+    answer = null;
+    expect(await exporter().save(dpi: 72), isFalse);
+    expect(c.read(hasUnsavedChangesProvider), isTrue);
+    expect(dir.listSync(), hasLength(1));
+  });
+
+  test('never overwrites the original', () async {
+    final before = await File(original).readAsBytes();
+    annotations().addLocal(_rect('a'));
+    answer = original;
+    await exporter().save(dpi: 72);
+    expect(c.read(exportProvider).hasError, isTrue);
+    expect(await File(original).readAsBytes(), before);
+    expect(c.read(hasUnsavedChangesProvider), isTrue);
+  });
+
+  test('recognises the original by content when working on a copy', () async {
+    final copy = p.join(dir.path, 'document.pdf');
+    await File(original).copy(copy);
+    await expectLater(
+      resolveExportPath(original, sourcePath: copy),
+      throwsStateError,
+    );
+  });
+
+  test('adds .pdf, but not over an existing file', () async {
+    expect(await resolveExportPath(p.join(dir.path, 'nuevo')),
+        p.join(dir.path, 'nuevo.pdf'));
+    await expectLater(
+      resolveExportPath(p.join(dir.path, 'informe')),
+      throwsStateError,
+    );
+  });
+
+  test('suggested names', () {
+    expect(suggestedExportName('informe.PDF'), 'informe_anotado.pdf');
+    expect(suggestedExportName('informe_anotado.pdf'), 'informe_anotado_2.pdf');
+    expect(suggestedExportName('informe_anotado_2.pdf'), 'informe_anotado_3.pdf');
+    expect(suggestedExportName('informe_anotado1.pdf'), 'informe_anotado_2.pdf');
+    expect(suggestedExportName(''), 'documento_anotado.pdf');
+  });
+
+  test('undoing back to the saved state is not a pending change', () {
+    annotations().addLocal(_rect('a'));
+    annotations().undoAnnotations();
+    expect(c.read(hasUnsavedChangesProvider), isFalse);
+  });
+
+  test('an invalid file leaves the open document usable', () async {
+    final bad = File(p.join(dir.path, 'malo.pdf'));
+    await bad.writeAsString('esto no es un pdf');
+    final result =
+        await c.read(pdfRepositoryProvider).openPdfFromPath(bad.path);
+    expect(result.isFailure, isTrue);
+    expect(c.read(pdfRepositoryProvider).isOpen, isTrue);
+    expect(await c.read(pdfRepositoryProvider).renderThumbnail(pageNumber: 1),
+        isNotNull);
+  });
+}

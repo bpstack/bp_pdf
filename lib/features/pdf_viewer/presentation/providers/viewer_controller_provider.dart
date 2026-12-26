@@ -12,6 +12,11 @@ class ViewerControllerHolder extends Notifier<PdfViewerController?> {
   PdfViewerController? build() => null;
 
   void set(PdfViewerController? controller) => state = controller;
+
+  /// Clears the holder if it still points at [controller].
+  void release(PdfViewerController controller) {
+    if (ref.mounted && state == controller) state = null;
+  }
 }
 
 final viewerControllerProvider =

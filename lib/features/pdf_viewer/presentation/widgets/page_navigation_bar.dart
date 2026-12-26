@@ -4,8 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/viewer_controller_provider.dart';
 import '../providers/viewer_state_providers.dart';
 
-/// Compact page navigation: previous, "N / M", next, and a jump-to-page
-/// field. Disabled when no document is open.
+/// Compact page navigation: previous, "N / M" (tap it to jump to a page), next. Disabled when no document is open.
 class PageNavigationBar extends ConsumerWidget {
   const PageNavigationBar({super.key, required this.totalPages});
 
@@ -29,21 +28,23 @@ class PageNavigationBar extends ConsumerWidget {
         ),
         SizedBox(
           width: 90,
-          child: Text(
-            hasDoc ? '$current / $totalPages' : '— / —',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall,
+          child: Tooltip(
+            message: 'Ir a página',
+            child: TextButton(
+              onPressed:
+                  !hasDoc ? null : () => _showJumpDialog(context, ref, totalPages),
+              child: Text(
+                hasDoc ? '$current / $totalPages' : '— / —',
+                maxLines: 1,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
           ),
         ),
         IconButton(
           tooltip: 'Página siguiente',
           icon: const Icon(Icons.chevron_right),
           onPressed: !canNext ? null : () => controller.goToPage(pageNumber: current + 1),
-        ),
-        IconButton(
-          tooltip: 'Ir a página',
-          icon: const Icon(Icons.first_page),
-          onPressed: !hasDoc ? null : () => _showJumpDialog(context, ref, totalPages),
         ),
       ],
     );
@@ -62,7 +63,7 @@ class PageNavigationBar extends ConsumerWidget {
             controller: controller,
             autofocus: true,
             keyboardType: TextInputType.number,
-            decoration: InputDecoration(hintText: '1..$max'),
+            decoration: InputDecoration(helperText: 'De 1 a $max'),
             onSubmitted: (v) => Navigator.of(ctx).pop(int.tryParse(v)),
           ),
           actions: [

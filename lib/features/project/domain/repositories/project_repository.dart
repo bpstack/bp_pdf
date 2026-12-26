@@ -4,18 +4,17 @@ import '../entities/edit_project.dart';
 
 /// Persistence contract for editing projects.
 ///
-/// A project = a copy of the PDF (inside app storage) + a JSON snapshot of
-/// the annotations. The original PDF is never stored here — only the copy.
+/// A project = where the PDF is + a JSON snapshot of the annotations. Only when
+/// there is no path to go back to (Android SAF) is the PDF copied.
 abstract class ProjectRepository {
   /// Create or overwrite a project.
   ///
-  /// The PDF copy is sourced from either [pdfSourcePath] (desktop, a real
-  /// filesystem path) or [pdfBytes] (Android SAF, where no path exists). For a
+  /// The PDF is either referenced by [pdfSourcePath] (desktop) or copied from
+  /// [pdfBytes] (Android SAF, where no path exists). For a
   /// new project exactly one of the two must be provided.
   ///
-  /// If [existingProjectId] is given the project is overwritten and the PDF
-  /// is NOT re-copied (the copy already lives in app storage), so both
-  /// [pdfSourcePath] and [pdfBytes] may be omitted.
+  /// If [existingProjectId] is given the project is overwritten; a PDF already
+  /// copied is not copied again. [savedPath] is the annotated PDF just written.
   Future<EditProject> saveProject({
     String? pdfSourcePath,
     Uint8List? pdfBytes,
@@ -23,6 +22,7 @@ abstract class ProjectRepository {
     required int pageCount,
     required String annotationsJson,
     String? existingProjectId,
+    String? savedPath,
   });
 
   /// Return all saved projects ordered by [EditProject.savedAt] descending.
@@ -31,6 +31,6 @@ abstract class ProjectRepository {
   /// Load a single project, or `null` if it no longer exists on disk.
   Future<EditProject?> loadProject(String id);
 
-  /// Permanently delete a project and its associated files.
+  /// Permanently delete a project. The user's own PDFs are never touched.
   Future<void> deleteProject(String id);
 }

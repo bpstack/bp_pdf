@@ -1,13 +1,22 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'dart:ui' show AppExitResponse;
 
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
+
+import '../../../../core/errors/user_message.dart';
 import '../../../annotation/presentation/providers/annotation_providers.dart';
 import '../../../annotation/presentation/widgets/properties_panel.dart';
 import '../../../annotation/presentation/widgets/tool_panel.dart';
 import '../../../export/presentation/providers/export_providers.dart';
+import '../../../export/presentation/save_pdf.dart';
 import '../../../project/presentation/providers/project_providers.dart';
 import '../../../project/presentation/screens/projects_screen.dart';
+import '../../../project/presentation/widgets/recent_documents.dart';
+import '../../../project/presentation/widgets/unsaved_changes_dialog.dart';
 import '../../domain/entities/pdf_failure.dart';
+import '../../domain/entities/pdf_session.dart';
 import '../providers/pdf_session_provider.dart';
 import '../providers/viewer_controller_provider.dart';
 import '../providers/viewer_state_providers.dart';
@@ -25,6 +34,99 @@ class ViewerScreen extends ConsumerStatefulWidget {
 
 class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   bool _opening = false;
+  bool _saving = false;
+  bool _confirmingExit = false;
+  late final AppLifecycleListener _lifecycle;
+
+  /// Windows only (see `flutter_window.cpp`); a no-op elsewhere.
+  static const _window = OptionalMethodChannel('bp_pdf/window');
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onExitRequested: _onExitRequested);
+    HardwareKeyboard.instance.addHandler(_onKey);
+    _window.setMethodCallHandler((call) async {
+      if (call.method == 'closeRequested' && await _confirmExit()) {
+        await _window.invokeMethod<void>('close');
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    _lifecycle.dispose();
+    _window.setMethodCallHandler(null);
+    super.dispose();
+  }
+
+  /// Window close button on Linux; Windows goes through [_window].
+  Future<AppExitResponse> _onExitRequested() async =>
+      await _confirmExit() ? AppExitResponse.exit : AppExitResponse.cancel;
+
+  Future<bool> _confirmExit() async {
+    if (_confirmingExit) return false;
+    _confirmingExit = true;
+    try {
+      return await confirmUnsavedChanges(context, ref);
+    } finally {
+      _confirmingExit = false;
+    }
+  }
+
+  /// Ctrl+O / Ctrl+S / Ctrl+Mayús+S / Ctrl+P / Ctrl+Z / Ctrl+Y / Supr / Esc.
+  /// Handled globally because clicking an annotation gives focus to nothing, so focus-based shortcuts would not fire.
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent || !mounted) return false;
+    if (ModalRoute.of(context)?.isCurrent != true) return false;
+    final ctrl = HardwareKeyboard.instance.isControlPressed;
+    if (ctrl && event.logicalKey == LogicalKeyboardKey.keyO) {
+      _openPdf();
+      return true;
+    }
+    if (ref.read(pdfSessionProvider) == null) return false;
+    if (ctrl && event.logicalKey == LogicalKeyboardKey.keyS) {
+      final saveAs = HardwareKeyboard.instance.isShiftPressed;
+      if (saveAs || ref.read(canSaveFileProvider)) _saveFile(saveAs: saveAs);
+      return true;
+    }
+    if (ctrl && event.logicalKey == LogicalKeyboardKey.keyP) {
+      _print();
+      return true;
+    }
+    // Leave text fields (zoom, font size) their own editing keys.
+    final focused = FocusManager.instance.primaryFocus?.context;
+    if (focused?.findAncestorStateOfType<EditableTextState>() != null) return false;
+
+    final annotations = ref.read(annotationsProvider.notifier);
+    if (ctrl) {
+      if (event.logicalKey == LogicalKeyboardKey.keyZ) {
+        annotations.undoAnnotations();
+        return true;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.keyY) {
+        annotations.redoAnnotations();
+        return true;
+      }
+      return false;
+    }
+    final selectedId = ref.read(selectedAnnotationProvider);
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      // First leaves the tool, then the selection.
+      if (ref.read(annotationToolProvider) != AnnotationTool.select) {
+        ref.read(annotationToolProvider.notifier).reset();
+        return true;
+      }
+      ref.read(selectedAnnotationProvider.notifier).clear();
+      return selectedId != null;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.delete && selectedId != null) {
+      annotations.removeLocal(selectedId);
+      return true;
+    }
+    return false;
+  }
 
   // Stable key for the PDF viewer so it survives the wide↔narrow layout switch.
   // Crossing the 700 dp breakpoint changes the body from a Row to a Column;
@@ -34,20 +136,25 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   final GlobalKey _pdfViewerKey = GlobalKey();
 
   Future<void> _saveProject() async {
+    // A second tap while saving would create a duplicate project.
+    if (_saving) return;
+    _saving = true;
     try {
       final project =
           await ref.read(projectsProvider.notifier).saveCurrentSession();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Proyecto guardado: ${project.name}'),
+          content: Text('Guardado en Recientes: ${project.name}'),
           duration: const Duration(seconds: 2),
         ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Error al guardar: $e')));
+          .showSnackBar(SnackBar(content: Text('Error al guardar: ${userMessage(e)}')));
+    } finally {
+      _saving = false;
     }
   }
 
@@ -57,41 +164,63 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     );
   }
 
-  Future<void> _exportPdf() async {
-    await ref.read(exportProvider.notifier).exportPdf();
-    if (!mounted) return;
-    final platform = Theme.of(context).platform;
-    final isMobile = platform == TargetPlatform.android ||
-        platform == TargetPlatform.iOS;
-    ref.read(exportProvider).when(
-      data: (_) => ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(isMobile
-              ? 'PDF generado: elige dónde compartirlo.'
-              : 'PDF exportado correctamente.'),
-          duration: const Duration(seconds: 3),
+  Future<void> _saveFile({bool saveAs = false}) async {
+    if (!await savePdf(context, ref, saveAs: saveAs) || !mounted) return;
+    final path = ref.read(savedFileProvider)?.path;
+    final inRecents = ref.read(exportProvider.notifier).addedToRecents;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          path == null
+              ? 'PDF compartido.'
+              : 'Guardado en $path'
+                  '${inRecents ? '' : ', pero no se pudo añadir a Recientes.'}',
         ),
+        duration: const Duration(seconds: 4),
       ),
-      error: (e, _) => ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error al exportar: $e')),
+    );
+  }
+
+  Future<void> _print() async {
+    final finished = await ref.read(exportProvider.notifier).printDocument();
+    if (!finished || !mounted) return;
+    final result = ref.read(exportProvider);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(result.hasError
+            ? 'No se pudo imprimir. Comprueba la impresora e inténtalo de nuevo.'
+            : 'Enviado a la impresora.'),
+        duration: const Duration(seconds: 3),
       ),
-      loading: () {},
     );
   }
 
   Future<void> _openPdf() async {
-    if (_opening) return;
+    // An export in progress still reads the open document.
+    if (_opening || ref.read(exportProvider).isLoading) return;
     setState(() => _opening = true);
     try {
+      if (!await confirmUnsavedChanges(context, ref)) return;
       final useCase = ref.read(openPdfFromPickerProvider);
       final result = await useCase();
       if (!mounted) return;
+      // A PDF saved from here opens with its annotations still editable.
+      final path = result.valueOrNull?.sourcePath;
+      if (path != null) {
+        final project =
+            await ref.read(projectsProvider.notifier).findBySavedPath(path);
+        if (!mounted) return;
+        if (project != null && await restoreDocument(context, ref, project)) {
+          return;
+        }
+        if (!mounted) return;
+      }
       result.when(
         success: (session) {
           // Reset annotation state for the new document.
           ref.read(annotationsProvider.notifier).clearAll();
           ref.read(selectedAnnotationProvider.notifier).clear();
-          ref.read(annotationToolProvider.notifier).set(AnnotationTool.select);
+          ref.read(annotationToolProvider.notifier).reset();
           ref.read(pdfSessionProvider.notifier).set(session);
           ref.read(currentPageProvider.notifier).set(1);
           ref.read(currentZoomProvider.notifier).set(0);
@@ -116,16 +245,25 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(hasUnsavedChangesProvider, (_, dirty) {
+      _window.invokeMethod<void>('setConfirmClose', dirty);
+    });
     final session = ref.watch(pdfSessionProvider);
     final hasDocument = session != null;
     final exportState = ref.watch(exportProvider);
     final isExporting = exportState.isLoading;
     final isWide = MediaQuery.sizeOf(context).width > 700;
 
-    return Scaffold(
+    return PopScope(
+      canPop: !ref.watch(hasUnsavedChangesProvider),
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (await _confirmExit()) await SystemNavigator.pop();
+      },
+      child: Scaffold(
       appBar: isWide
-          ? _buildWideAppBar(context, session, hasDocument, isExporting)
-          : _buildNarrowAppBar(context, session, hasDocument, isExporting),
+          ? _buildWideAppBar(context, session, isExporting)
+          : _buildNarrowAppBar(context, session, isExporting),
       body: LayoutBuilder(
         builder: (context, constraints) {
           final wide = constraints.maxWidth > 700;
@@ -136,11 +274,41 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
               if (hasDocument && wide) const VerticalDivider(width: 1),
               Expanded(
                 child: hasDocument
-                    ? PdfViewerWidget(key: _pdfViewerKey)
-                    : _EmptyState(onOpen: _openPdf, busy: _opening),
+                    ? Stack(
+                        children: [
+                          Positioned.fill(
+                            child: PdfViewerWidget(key: _pdfViewerKey),
+                          ),
+                          // Floats over the viewer: if it took its own space,
+                          // selecting would resize the viewer and move the page
+                          // under the cursor (breaking drag and double click).
+                          if (wide)
+                            const Positioned(
+                              top: 12,
+                              right: 16,
+                              bottom: 12,
+                              // Scrolls when a phone in landscape is too short.
+                              child: Align(
+                                alignment: Alignment.topRight,
+                                child: Material(
+                                  elevation: 4,
+                                  clipBehavior: Clip.antiAlias,
+                                  borderRadius:
+                                      BorderRadius.all(Radius.circular(12)),
+                                  child: SingleChildScrollView(
+                                    child: PropertiesPanel(),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      )
+                    : _EmptyState(
+                        onOpen: _openPdf,
+                        onOpenProjects: _openProjectsScreen,
+                        busy: _opening,
+                      ),
               ),
-              if (hasDocument && wide) const VerticalDivider(width: 1),
-              if (hasDocument && wide) const PropertiesPanel(),
             ],
           );
 
@@ -149,145 +317,170 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
               children: [
                 ToolPanel(horizontal: true),
                 Expanded(child: contentRow),
-                _NarrowBottomBar(totalPages: session.pageCount),
               ],
             );
           }
           return contentRow;
         },
       ),
+      // As a Scaffold slot, the floating button is placed above it.
+      bottomNavigationBar: hasDocument && !isWide
+          ? _NarrowBottomBar(totalPages: session.pageCount)
+          : null,
       floatingActionButton: hasDocument && !isWide
           ? _PropertiesFab(isVisible: true)
           : null,
+      ),
+    );
+  }
+
+  static const _spinner = SizedBox(
+    width: 18,
+    height: 18,
+    child: CircularProgressIndicator(strokeWidth: 2),
+  );
+
+  /// Name of the file being saved to (or the opened one), with a dot while there are unsaved changes.
+  Widget _buildTitle(PdfSession? session) {
+    final dirty = ref.watch(hasUnsavedChangesProvider);
+    final savedPath = ref.watch(savedFileProvider)?.path;
+    final name = savedPath == null ? session?.sourceName : p.basename(savedPath);
+    return Text(
+      session == null ? 'BP PDF' : '${dirty ? '• ' : ''}$name',
+      overflow: TextOverflow.ellipsis,
     );
   }
 
   PreferredSizeWidget _buildWideAppBar(
     BuildContext context,
-    dynamic session,
-    bool hasDocument,
+    PdfSession? session,
     bool isExporting,
   ) {
+    // Below this width labelled buttons would squeeze the title out.
+    final compact = MediaQuery.sizeOf(context).width < 1000;
+    final canSave = ref.watch(canSaveFileProvider) && !isExporting;
+
+    Widget action({
+      required String label,
+      required String tooltip,
+      required Widget icon,
+      required VoidCallback? onPressed,
+      bool primary = false,
+    }) {
+      if (compact) {
+        return IconButton(tooltip: tooltip, icon: icon, onPressed: onPressed);
+      }
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Tooltip(
+          message: tooltip,
+          child: primary
+              ? FilledButton.icon(
+                  onPressed: onPressed, icon: icon, label: Text(label))
+              : FilledButton.tonalIcon(
+                  onPressed: onPressed, icon: icon, label: Text(label)),
+        ),
+      );
+    }
+
     return AppBar(
-      title: Text(hasDocument ? session.sourceName : 'BP PDF'),
+      title: _buildTitle(session),
       actions: [
-        if (hasDocument) ...[
+        if (session != null) ...[
           PageNavigationBar(totalPages: session.pageCount),
           const SizedBox(width: 8),
-          ZoomControls(),
+          const ZoomControls(),
           const SizedBox(width: 8),
-          IconButton(
-            tooltip: 'Proyectos guardados',
-            icon: const Icon(Icons.folder_special_outlined),
-            onPressed: _openProjectsScreen,
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.tertiaryContainer,
-                foregroundColor: Theme.of(context).colorScheme.onTertiaryContainer,
-              ),
-              onPressed: _saveProject,
-              icon: const Icon(Icons.save_outlined),
-              label: Text(session.projectId != null ? 'Actualizar proyecto' : 'Guardar proyecto'),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
-                foregroundColor: Theme.of(context).colorScheme.onSecondaryContainer,
-              ),
-              onPressed: isExporting ? null : _exportPdf,
-              icon: isExporting
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.download),
-              label: const Text('Exportar PDF'),
-            ),
-          ),
         ],
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: FilledButton.icon(
-            onPressed: _opening ? null : _openPdf,
-            icon: _opening
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.folder_open),
-            label: const Text('Abrir PDF'),
-          ),
+        action(
+          label: 'Abrir PDF',
+          tooltip: 'Abrir PDF (Ctrl+O)',
+          icon: _opening ? _spinner : const Icon(Icons.folder_open),
+          onPressed: _opening || isExporting ? null : _openPdf,
         ),
+        if (session != null) ...[
+          if (isMobilePlatform)
+            action(
+              label: 'Compartir',
+              tooltip: 'Compartir PDF',
+              icon: isExporting ? _spinner : const Icon(Icons.share_outlined),
+              onPressed: isExporting ? null : _saveFile,
+              primary: true,
+            )
+          else
+            action(
+              label: 'Guardar',
+              tooltip: 'Guardar (Ctrl+S)',
+              icon: isExporting ? _spinner : const Icon(Icons.save_outlined),
+              onPressed: canSave ? _saveFile : null,
+              primary: true,
+            ),
+          _buildMenu(session, isExporting),
+        ],
+        const SizedBox(width: 4),
       ],
     );
   }
 
   PreferredSizeWidget _buildNarrowAppBar(
     BuildContext context,
-    dynamic session,
-    bool hasDocument,
+    PdfSession? session,
     bool isExporting,
   ) {
+    final canSave = ref.watch(canSaveFileProvider) && !isExporting;
     return AppBar(
-      title: Text(
-        hasDocument ? session.sourceName : 'BP PDF',
-        overflow: TextOverflow.ellipsis,
-      ),
+      title: _buildTitle(session),
       actions: [
         IconButton(
           tooltip: 'Abrir PDF',
-          icon: _opening
-              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Icon(Icons.folder_open),
-          onPressed: _opening ? null : _openPdf,
+          icon: _opening ? _spinner : const Icon(Icons.folder_open),
+          onPressed: _opening || isExporting ? null : _openPdf,
         ),
-        if (hasDocument)
-          PopupMenuButton<String>(
-            onSelected: (value) {
-              if (value == 'open') _openPdf();
-              if (value == 'save') _saveProject();
-              if (value == 'export') _exportPdf();
-              if (value == 'projects') _openProjectsScreen();
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: 'open',
-                enabled: !_opening,
-                child: const ListTile(
-                  leading: Icon(Icons.folder_open),
-                  title: Text('Abrir documento'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
-              PopupMenuItem(
-                value: 'save',
-                child: ListTile(
-                  leading: const Icon(Icons.save_outlined),
-                  title: Text(session.projectId != null ? 'Actualizar proyecto' : 'Guardar proyecto'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
-              PopupMenuItem(
-                value: 'export',
-                enabled: !isExporting,
-                child: ListTile(
-                  leading: isExporting
-                      ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.share_outlined),
-                  title: const Text('Compartir PDF'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
-              const PopupMenuItem(
-                value: 'projects',
-                child: ListTile(
-                  leading: Icon(Icons.folder_special_outlined),
-                  title: Text('Proyectos guardados'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
-            ],
+        if (session != null) ...[
+          if (isMobilePlatform)
+            IconButton(
+              tooltip: 'Compartir PDF',
+              icon: isExporting ? _spinner : const Icon(Icons.share_outlined),
+              onPressed: isExporting ? null : _saveFile,
+            )
+          else
+            IconButton(
+              tooltip: 'Guardar (Ctrl+S)',
+              icon: isExporting ? _spinner : const Icon(Icons.save_outlined),
+              onPressed: canSave ? _saveFile : null,
+            ),
+          _buildMenu(session, isExporting),
+        ],
+      ],
+    );
+  }
+
+  /// Secondary actions, shared by both layouts.
+  Widget _buildMenu(PdfSession session, bool isExporting) {
+    PopupMenuItem<VoidCallback> item(
+            IconData icon, String label, VoidCallback onTap) =>
+        PopupMenuItem(
+          value: onTap,
+          child: ListTile(
+            leading: Icon(icon),
+            title: Text(label),
+            contentPadding: EdgeInsets.zero,
           ),
+        );
+
+    return PopupMenuButton<VoidCallback>(
+      tooltip: 'Más opciones',
+      enabled: !isExporting,
+      onSelected: (action) => action(),
+      itemBuilder: (_) => [
+        if (!isMobilePlatform)
+          item(Icons.save_as_outlined, 'Guardar como…',
+              () => _saveFile(saveAs: true)),
+        item(Icons.print_outlined, 'Imprimir…', _print),
+        // Desktop's "Guardar" already does this.
+        if (isMobilePlatform)
+          item(Icons.save_outlined, 'Guardar en Recientes', _saveProject),
+        item(Icons.history, 'Recientes', _openProjectsScreen),
       ],
     );
   }
@@ -372,7 +565,10 @@ class _PropertiesFab extends ConsumerWidget {
     final tool = ref.watch(annotationToolProvider);
     final selectedId = ref.watch(selectedAnnotationProvider);
     // Only show FAB when there are properties to display.
-    final hasProps = tool != AnnotationTool.select || selectedId != null;
+    final hasProps = switch (tool) {
+      AnnotationTool.select => selectedId != null,
+      _ => true,
+    };
     if (!hasProps) return const SizedBox.shrink();
     return FloatingActionButton.small(
       tooltip: 'Propiedades',
@@ -383,14 +579,17 @@ class _PropertiesFab extends ConsumerWidget {
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
         ),
-        builder: (_) => DraggableScrollableSheet(
-          initialChildSize: 0.5,
-          minChildSize: 0.3,
-          maxChildSize: 0.85,
-          expand: false,
-          builder: (ctx, scroll) => SingleChildScrollView(
-            controller: scroll,
-            child: const PropertiesPanel(fillWidth: true),
+        // Only as tall as its content and without dimming the page, so changes
+        // are seen as they are made.
+        barrierColor: Colors.transparent,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+          child: Padding(
+            padding:
+                EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+            child: const SingleChildScrollView(
+              child: PropertiesPanel(fillWidth: true),
+            ),
           ),
         ),
       ),
@@ -399,37 +598,67 @@ class _PropertiesFab extends ConsumerWidget {
   }
 }
 
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.onOpen, required this.busy});
+/// Start screen: open a PDF or carry on with a recent one.
+class _EmptyState extends ConsumerWidget {
+  const _EmptyState({
+    required this.onOpen,
+    required this.onOpenProjects,
+    required this.busy,
+  });
+
+  static const _maxRecents = 5;
 
   final VoidCallback onOpen;
+  final VoidCallback onOpenProjects;
   final bool busy;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final recents = ref.watch(projectsProvider).value ?? const [];
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.picture_as_pdf, size: 96, color: scheme.outline),
-          const SizedBox(height: 12),
-          Text(
-            'Ningún documento abierto',
-            style: Theme.of(context).textTheme.titleMedium,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (recents.isEmpty) ...[
+                Icon(Icons.picture_as_pdf, size: 96, color: scheme.outline),
+                const SizedBox(height: 12),
+                Text('Abre un PDF para empezar', style: text.titleMedium),
+                const SizedBox(height: 16),
+              ],
+              FilledButton.icon(
+                onPressed: busy ? null : onOpen,
+                icon: const Icon(Icons.folder_open),
+                label: const Text('Abrir PDF'),
+              ),
+              if (recents.isNotEmpty) ...[
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    Expanded(child: Text('Recientes', style: text.titleMedium)),
+                    TextButton(
+                      onPressed: busy ? null : onOpenProjects,
+                      child: const Text('Ver todos'),
+                    ),
+                  ],
+                ),
+                for (final project in recents.take(_maxRecents))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: RecentDocumentTile(
+                      project: project,
+                      onTap: () => openRecentDocument(context, ref, project),
+                    ),
+                  ),
+              ],
+            ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Abre un PDF desde tu sistema de archivos para empezar.',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.outline),
-          ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: busy ? null : onOpen,
-            icon: const Icon(Icons.folder_open),
-            label: const Text('Abrir PDF'),
-          ),
-        ],
+        ),
       ),
     );
   }
