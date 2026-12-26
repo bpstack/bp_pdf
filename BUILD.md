@@ -45,11 +45,6 @@ El instalable queda en `build\windows\x64\runner\Release\`.
 | Android SDK Build-Tools | `flutter doctor --android-licenses` para aceptar licencias |
 | Dispositivo físico o emulador | API 21+ (Android 5.0) recomendado API 33+ |
 
-> ⚠️ **R13 — Acceso a archivos en Android (SAF):** el flujo de apertura vía  
-> Storage Access Framework está implementado y testeado en unitarios, pero  
-> **no validado en dispositivo real** (pendiente Fase 6). Si el PDF no carga,  
-> comprobar que `pdfrx.openData` funciona con la URI SAF.
-
 ### Build debug
 ```bash
 flutter run -d <device-id>
@@ -70,11 +65,6 @@ flutter build appbundle --release
 ---
 
 ## Linux
-
-> ⚠️ **R2 — Native Assets + pdfium en Linux:** pdfrx usa Dart Native Assets  
-> para empaquetar pdfium. Validar que `flutter run -d linux` compila antes de  
-> distribuir. En algunos entornos puede requerir flag de experimento o Flutter  
-> más reciente.
 
 ### Requisitos (Ubuntu / Debian)
 ```bash
