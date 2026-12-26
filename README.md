@@ -26,7 +26,10 @@ Annotating a document — text, highlight and freehand drawing layered on top, o
 - **Freehand drawing** — sketch directly on the page
 - **Highlight areas** with a translucent color overlay
 - **Undo / redo** across the full annotation history
-- **Export to a new PDF** — original file is never modified; annotations are rasterized and embedded with your chosen fonts
+- **Save** (`Ctrl+S`) and **Save as** (`Ctrl+Shift+S`) to a new PDF — the original file is never modified; pages are rasterized and annotations drawn on top with your chosen fonts
+- **Print** (`Ctrl+P`) with annotations, fitted to the paper
+- **Recent documents** — pick up any saved document with its annotations still editable
+- **Unsaved changes warning** when closing or opening another document
 - **Save and reopen sessions** — your editing session (PDF copy + annotations) is stored locally so you can continue later
 - **Light and dark theme**, responsive layout (desktop sidebar panel / mobile bottom sheet)
 

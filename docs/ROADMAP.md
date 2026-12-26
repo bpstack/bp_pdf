@@ -537,6 +537,19 @@ Verificado contra la documentación de pub.dev (2026-06-03):
 - **DoD:** binarios funcionando en las 3 plataformas, fluido con PDFs grandes,
   UI con toolbar + panel de propiedades estandarizados. ✅
 
+### Pulido posterior a v1.0.0
+- [x] «Guardar» / «Guardar como…»: el primer guardado pide destino y los siguientes
+      actualizan ese archivo. El original nunca se sobrescribe
+- [x] «Recientes» sustituye a «Proyectos guardados»: guarda la ruta y las
+      anotaciones (ADR-002). Abrir un PDF guardado con la app las recupera
+- [x] Aviso de cambios sin guardar al cerrar o abrir otro documento
+- [x] Imprimir con anotaciones. En Windows se usa un canal propio
+      (`windows/runner/print_channel.cpp`): `printing` comparte `pdfium.dll` con pdfrx
+      y destruye la librería tras cada trabajo. Android y Linux usan `printing`
+- [x] Una sola herramienta «Mover» para desplazar, hacer zoom y seleccionar
+- [x] Zoom 100 % = tamaño real (96 ppp en escritorio, 160 en Android)
+- [x] Export fiel a pantalla: opacidad, orden de capas y ajuste de línea del texto
+
 ### Funciones futuras (NO implementar — solo dejar interfaces preparadas)
 - [ ] Firma manuscrita
 - [ ] Sellos personalizados
@@ -563,7 +576,7 @@ Verificado contra la documentación de pub.dev (2026-06-03):
 | R9 | **Rendimiento con PDFs grandes** (memoria al cargar/rasterizar muchas páginas) | Medio | Render perezoso bajo demanda (pdfrx ya lo hace), caché limitada de páginas, rasterizar solo la página al exportar, liberar bitmaps. Tarea explícita en Fase 5. |
 | R10 | **file_selector en Linux** puede depender de portales del SO (xdg-desktop-portal / zenity) | Bajo | Documentar requisito del sistema en instrucciones Linux. Probar en Fase 1. |
 | R11 | **Deriva del modelo ejecutor** (improvisa, salta fases, mete deps no permitidas) | Medio | Sección 8 (reglas) + checklist de fases + decisiones FIJAS. |
-| R12 | **Proyecto guardado referencia un original que el usuario mueve/borra** → se rompe al reabrir | Medio | Al guardar proyecto se **copia el PDF original** al almacenamiento de la app y se trabaja sobre esa copia. El original del usuario nunca se toca. Coste: duplica el archivo. **Decisión FIJA** (Fase 5). |
+| R12 | **Proyecto guardado referencia un original que el usuario mueve/borra** → se rompe al reabrir | Medio | Al guardar proyecto se **copia el PDF original** al almacenamiento de la app y se trabaja sobre esa copia. El original del usuario nunca se toca. Coste: duplica el archivo. **Decisión FIJA** (Fase 5). ⚠️ Revisada en escritorio por ADR-002 (`DECISIONS.md`): se guarda la ruta. |
 | R13 | **Acceso a archivos en Android** (scoped storage / permisos / SAF) | Medio | ✅ **CERRADO.** SAF vía `file_selector` → ruta vacía → `openPdfFromBytes`. Implementado, unit-tested y **validado en dispositivo real** (M2101K6G, Android 13): abrir-SAF → anotar → guardar → reabrir. Incluye el fix del bug de guardar proyecto abierto por SAF. |
 
 ---

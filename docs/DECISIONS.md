@@ -24,6 +24,20 @@
   trata datos personales ni dinero y no tiene backend propio, y que no hay nada
   previsto que lo cambie.
 
+## ADR-002 — «Recientes» guarda la ruta del PDF, no una copia
+
+- **Status:** ✅ accepted (2026-12-26)
+- **Decision:** «Proyectos guardados» pasa a ser «Recientes». En escritorio cada
+  entrada guarda la ruta del original, la del PDF anotado y las anotaciones, en
+  la carpeta de datos de la app. En Android se sigue copiando el PDF. Revisa la
+  decisión fija del riesgo R12 de `ROADMAP.md`.
+- **Reason:** el propietario lo pidió el 2026-12-26: tenía tres proyectos en
+  `Documentos`, que en su equipo está dentro de OneDrive, y con OneDrive cerrado
+  no se podían leer. Además no encontraba en la lista lo que guardaba con
+  «Guardar». En Android el selector no da una ruta a la que volver.
+- **Rejected:** seguir copiando el original. Sobrevive a que el usuario lo mueva
+  o lo borre, pero duplica cada archivo; ahora ese caso se avisa en la lista.
+
 <!-- Guidance, copied from the harness's DECISIONS template when this file
      was created. **Nothing rewrites it**: it is not a managed block, so
      edit it freely, or delete it once the habit is yours.
