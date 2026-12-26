@@ -25,9 +25,6 @@ conocidos a fecha de hoy.
   integración y de widgets para las features principales a medida que el
   proyecto crezca.
 
-- **Empaquetado Linux más robusto:** ofrecer un AppImage o `.deb`/Flatpak
-  (incluyen dependencias) en lugar de solo un tar.gz portable.
-
 ---
 
 ## Automatización futura (GitHub Actions)
@@ -35,9 +32,6 @@ conocidos a fecha de hoy.
 > CI en cada push (`flutter analyze` + `flutter test`) ya está en marcha
 > (`.github/workflows/ci.yml`). Pendiente solo lo siguiente.
 
-- **Release automático al crear un tag** — compilar APK + ZIP Windows y subirlos
-  a GitHub Releases solos. Útil cuando los releases sean frecuentes (más de uno
-  al mes); con releases ocasionales, hacerlo a mano es perfectamente válido.
-
-  > El build de Windows tarda ~15-20 min en los servidores de GitHub. Dispararlo
-  > solo en tags, no en cada push.
+- **Release automático al crear un tag** — el workflow **Packages** ya compila
+  Windows y Linux, pero solo deja los artefactos. Para publicar solo faltaría
+  compilar también el APK, que exige guardar la clave de firma en GitHub.

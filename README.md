@@ -30,7 +30,6 @@ Annotating a document — text, highlight and freehand drawing layered on top, o
 - **Print** (`Ctrl+P`) with annotations, fitted to the paper
 - **Recent documents** — pick up any saved document with its annotations still editable
 - **Unsaved changes warning** when closing or opening another document
-- **Save and reopen sessions** — your editing session (PDF copy + annotations) is stored locally so you can continue later
 - **Light and dark theme**, responsive layout (desktop sidebar panel / mobile bottom sheet)
 
 ## Tech stack

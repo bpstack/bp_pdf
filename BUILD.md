@@ -96,6 +96,22 @@ flutter build linux --release
 
 ---
 
+## Paquetes para publicar
+
+Salen con el número de versión de `pubspec.yaml`:
+
+| Paquete | Cómo se genera |
+|---|---|
+| Windows: instalador y `.zip` | Workflow **Packages** de GitHub Actions |
+| Linux: `.deb` y `.tar.gz` | Workflow **Packages**, o `bash packaging/linux/build_deb.sh` tras el build release |
+| Android: `.apk` | `flutter build apk --release` **en el PC principal** |
+
+El workflow deja los paquetes como artefactos y no publica nada. El APK no se
+compila ahí: tiene que ir firmado con la misma clave que la v1.0.0 o los usuarios
+no podrían actualizar.
+
+---
+
 ## Generar código (freezed / json_serializable)
 
 Necesario tras modificar entidades de dominio (`annotation.dart`, `page_rect.dart`, `pdf_point.dart`):
