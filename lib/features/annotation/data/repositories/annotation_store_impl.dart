@@ -52,6 +52,8 @@ class AnnotationStoreImpl implements AnnotationStore {
   bool update(Annotation annotation) {
     final i = _items.indexWhere((a) => a.id == annotation.id);
     if (i < 0) return false;
+    // Not an undo step, and what was undone can still be redone.
+    if (_items[i] == annotation) return true;
     _saveSnapshot();
     _items[i] = annotation;
     return true;

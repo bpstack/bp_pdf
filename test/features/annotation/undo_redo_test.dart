@@ -47,6 +47,17 @@ void main() {
     });
   });
 
+  test('an update that changes nothing is not an undo step', () {
+    store.add(_stroke());
+    store.add(_text());
+    undo();
+    // A new but equal instance, as `copyWith` gives.
+    expect(store.update(_stroke()), isTrue);
+    expect(store.canRedo, isTrue);
+    undo();
+    expect(store.listAll(), isEmpty);
+  });
+
   group('add → undo → redo', () {
     test('single add undone, then redone', () {
       store.add(_text());
