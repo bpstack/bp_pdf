@@ -5,6 +5,7 @@ import 'package:bp_pdf/core/result/result.dart';
 import 'package:bp_pdf/features/annotation/domain/entities/annotation.dart';
 import 'package:bp_pdf/features/annotation/domain/entities/page_rect.dart';
 import 'package:bp_pdf/features/annotation/presentation/providers/annotation_providers.dart';
+import 'package:bp_pdf/features/annotation/presentation/widgets/properties_panel.dart';
 import 'package:bp_pdf/features/export/presentation/providers/export_providers.dart';
 import 'package:bp_pdf/features/pdf_viewer/domain/entities/pdf_failure.dart';
 import 'package:bp_pdf/features/pdf_viewer/domain/entities/pdf_session.dart';
@@ -486,6 +487,23 @@ void main() {
     expect(find.byType(ViewerScreen), findsOneWidget);
     expect(repo.calls, 1);
   }, variant: windows);
+
+  testWidgets('system buttons at the sides cover neither panel nor thumbnails',
+      (tester) async {
+    // A phone in landscape: the buttons are on the left or on the right.
+    for (final (left, right) in [(0.0, 48.0), (48.0, 0.0)]) {
+      tester.view.padding = FakeViewPadding(left: left, right: right);
+      final c = await pumpScreen(tester, const Size(900, 400));
+      c.read(pdfSessionProvider.notifier).set(_session);
+      c.read(annotationToolProvider.notifier).toggle(AnnotationTool.addHighlight);
+      await tester.pump();
+      expect(tester.getRect(find.byType(PropertiesPanel)).right,
+          lessThanOrEqualTo(900 - right));
+      expect(tester.getRect(find.byType(ThumbnailRail)).left,
+          greaterThanOrEqualTo(left));
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
 
   testWidgets('a file passed by "Open with" is opened on start',
       (tester) async {

@@ -292,27 +292,30 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
       },
       child: Scaffold(
         appBar: _buildAppBar(context, session, isExporting, isWide),
-        body: session == null
-            ? _EmptyState(
-                onOpen: _openPdf,
-                onOpenProjects: _openProjectsScreen,
-                busy: _opening,
-              )
-            : isWide
-                ? Row(
-                    children: [
-                      const ThumbnailRail(),
-                      const ToolPanel(),
-                      const VerticalDivider(width: 1),
-                      Expanded(child: _buildDocument(exportState, isWide)),
-                    ],
-                  )
-                : Column(
-                    children: [
-                      const ToolPanel(horizontal: true),
-                      Expanded(child: _buildDocument(exportState, isWide)),
-                    ],
-                  ),
+        // On a phone in landscape the system buttons take one of the sides.
+        body: SafeArea(
+          child: session == null
+              ? _EmptyState(
+                  onOpen: _openPdf,
+                  onOpenProjects: _openProjectsScreen,
+                  busy: _opening,
+                )
+              : isWide
+                  ? Row(
+                      children: [
+                        const ThumbnailRail(),
+                        const ToolPanel(),
+                        const VerticalDivider(width: 1),
+                        Expanded(child: _buildDocument(exportState, isWide)),
+                      ],
+                    )
+                  : Column(
+                      children: [
+                        const ToolPanel(horizontal: true),
+                        Expanded(child: _buildDocument(exportState, isWide)),
+                      ],
+                    ),
+        ),
         // As a Scaffold slot, the floating button is placed above it.
         bottomNavigationBar: session != null && !isWide
             ? _NarrowBottomBar(totalPages: session.pageCount)
