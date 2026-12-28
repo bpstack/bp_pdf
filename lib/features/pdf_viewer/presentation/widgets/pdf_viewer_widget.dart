@@ -24,6 +24,7 @@ class PdfViewerWidget extends ConsumerStatefulWidget {
 class _PdfViewerWidgetState extends ConsumerState<PdfViewerWidget> {
   late final PdfViewerController _controller;
   late final ViewerControllerHolder _holder;
+  PdfDocumentRefDirect? _documentRef;
 
   @override
   void initState() {
@@ -60,6 +61,22 @@ class _PdfViewerWidgetState extends ConsumerState<PdfViewerWidget> {
     super.dispose();
   }
 
+  /// The same instance for as long as [document] is open. While pdfrx starts,
+  /// PdfViewer gives up loading if a rebuild hands it another instance, even
+  /// with an equal key, and the page stays blank.
+  PdfDocumentRefDirect _refFor(PdfDocument document) {
+    final current = _documentRef;
+    if (current != null && identical(current.document, document)) return current;
+    return _documentRef = PdfDocumentRefDirect(
+      document,
+      // PdfrxDataSource owns the document's lifecycle.
+      autoDispose: false,
+      // The default key is just the source name, so two files with the same
+      // name (or a reopened one) would keep showing the previous document.
+      key: PdfDocumentRefKey(document.sourceName, [identityHashCode(document)]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final PdfDocument? document = ref.watch(pdfrxDataSourceProvider).document;
@@ -73,14 +90,7 @@ class _PdfViewerWidgetState extends ConsumerState<PdfViewerWidget> {
     if (!hasSession) return const SizedBox.shrink();
 
     return PdfViewer(
-      PdfDocumentRefDirect(
-        document,
-        // PdfrxDataSource owns the document's lifecycle.
-        autoDispose: false,
-        // The default key is just the source name, so two files with the same
-        // name (or a reopened one) would keep showing the previous document.
-        key: PdfDocumentRefKey(document.sourceName, [identityHashCode(document)]),
-      ),
+      _refFor(document),
       controller: _controller,
       params: PdfViewerParams(
         backgroundColor: Colors.transparent,
