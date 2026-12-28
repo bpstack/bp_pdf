@@ -125,6 +125,7 @@ dart run build_runner build
 ## Tests
 
 ```bash
+dart run tool/verify.dart   # todo lo que exige la CI, compilación incluida
 flutter test          # todos los tests
 flutter analyze       # análisis estático (debe dar 0 issues)
 ```
