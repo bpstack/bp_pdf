@@ -30,6 +30,8 @@
 - `Ctrl+Shift+Z` undid instead of redoing.
 - `Ctrl+S` ignored a font size you were still typing.
 - Going to a page that does not exist did nothing; now it says so.
+- Linux: after a file or print dialog, the next `Ctrl+S`, `Ctrl+O` or `Ctrl+P` was
+  ignored.
 
 ## 1.1.0
 
