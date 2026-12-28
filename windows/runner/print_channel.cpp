@@ -57,11 +57,13 @@ PrintChannel::~PrintChannel() {
 void PrintChannel::Handle(const flutter::MethodCall<EncodableValue>& call,
                           Result result) {
   const auto* map = std::get_if<EncodableMap>(call.arguments());
-  const EncodableMap args = map ? *map : EncodableMap();
+  // By reference: a page carries tens of megabytes of pixels.
+  const EncodableMap empty;
+  const EncodableMap& args = map ? *map : empty;
   if (call.method_name() == "begin") {
     Begin(args, std::move(result));
   } else if (call.method_name() == "page") {
-    Page(map ? *map : args, std::move(result));
+    Page(args, std::move(result));
   } else if (call.method_name() == "end") {
     const bool ok = dc_ != nullptr && EndDoc(dc_) > 0;
     if (dc_) {
