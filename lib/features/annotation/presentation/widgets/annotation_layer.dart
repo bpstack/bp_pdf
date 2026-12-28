@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../../../../services/font_registry/annotation_text_style.dart';
+import '../../../../services/image_loader/remove_background.dart';
 import '../../domain/entities/annotation.dart';
 import '../../domain/entities/page_rect.dart';
 import '../../domain/entities/pdf_point.dart';
@@ -785,8 +786,8 @@ class _AnnotationWidget extends ConsumerWidget {
           opacity: opacity,
           isSelected: isSelected,
         ),
-      ImageAnnotation(:final pngBase64) => _ImageAnnotationVisual(
-          pngBase64: pngBase64,
+      ImageAnnotation() => _ImageAnnotationVisual(
+          annotation: a,
           isSelected: isSelected,
         ),
     };
@@ -901,11 +902,11 @@ class _RectAnnotationVisual extends StatelessWidget {
 
 class _ImageAnnotationVisual extends StatefulWidget {
   const _ImageAnnotationVisual({
-    required this.pngBase64,
+    required this.annotation,
     required this.isSelected,
   });
 
-  final String pngBase64;
+  final ImageAnnotation annotation;
   final bool isSelected;
 
   @override
@@ -915,14 +916,39 @@ class _ImageAnnotationVisual extends StatefulWidget {
 class _ImageAnnotationVisualState extends State<_ImageAnnotationVisual> {
   // Kept between builds: new bytes on every frame of a drag would decode the
   // picture again each time.
-  late Uint8List _bytes = base64Decode(widget.pngBase64);
+  Uint8List? _bytes;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
 
   @override
   void didUpdateWidget(_ImageAnnotationVisual old) {
     super.didUpdateWidget(old);
-    if (old.pngBase64 != widget.pngBase64) {
-      _bytes = base64Decode(widget.pngBase64);
+    final a = widget.annotation;
+    if (old.annotation.pngBase64 != a.pngBase64 ||
+        old.annotation.removeBackground != a.removeBackground) {
+      _load();
     }
+  }
+
+  Future<void> _load() async {
+    final a = widget.annotation;
+    final original = base64Decode(a.pngBase64);
+    if (!a.removeBackground) {
+      _bytes = original;
+      return;
+    }
+    // Until it is ready, whatever was on screen stays.
+    final ink = await removeBackground(original);
+    if (!mounted ||
+        !widget.annotation.removeBackground ||
+        widget.annotation.pngBase64 != a.pngBase64) {
+      return;
+    }
+    setState(() => _bytes = ink);
   }
 
   @override
@@ -933,12 +959,15 @@ class _ImageAnnotationVisualState extends State<_ImageAnnotationVisual> {
             ? Border.all(color: Colors.indigoAccent, width: 1.5)
             : null,
       ),
-      child: Image.memory(
-        _bytes,
-        fit: BoxFit.fill,
-        gaplessPlayback: true,
-        filterQuality: FilterQuality.medium,
-      ),
+      child: _bytes == null
+          ? const SizedBox.expand()
+          : Image.memory(
+              _bytes!,
+              fit: BoxFit.fill,
+              gaplessPlayback: true,
+              filterQuality: FilterQuality.medium,
+              opacity: AlwaysStoppedAnimation(widget.annotation.opacity),
+            ),
     );
   }
 }

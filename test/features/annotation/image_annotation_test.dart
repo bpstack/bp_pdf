@@ -5,6 +5,7 @@ import 'package:bp_pdf/features/annotation/domain/entities/annotation.dart';
 import 'package:bp_pdf/features/annotation/domain/entities/page_rect.dart';
 import 'package:bp_pdf/features/annotation/presentation/providers/annotation_providers.dart';
 import 'package:bp_pdf/features/annotation/presentation/widgets/annotation_layer.dart';
+import 'package:bp_pdf/features/annotation/presentation/widgets/properties_panel.dart';
 import 'package:bp_pdf/features/annotation/presentation/widgets/tool_panel.dart';
 import 'package:bp_pdf/features/pdf_viewer/presentation/providers/pdf_session_provider.dart';
 import 'package:bp_pdf/services/image_loader/image_loader.dart';
@@ -42,6 +43,7 @@ void main() {
               SizedBox.square(
                   dimension: 600, child: AnnotationLayer(page: _Page())),
               const ToolPanel(),
+              const Expanded(child: PropertiesPanel(fillWidth: true)),
             ],
           ),
         ),
@@ -124,6 +126,35 @@ void main() {
     expect(box(c.read(annotationsProvider).single), [100, 125, 100, 50]);
   });
 
+  testWidgets('its background can be removed, brought back and undone',
+      (tester) async {
+    final c = await pump(tester);
+    final before = await place(
+        tester, c, await picture(tester, 40, 20), const Offset(300, 300));
+    ImageAnnotation now() => c.read(annotationsProvider).single as ImageAnnotation;
+    expect(before.removeBackground, isFalse);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    expect(now().removeBackground, isTrue);
+    expect(now().pngBase64, before.pngBase64, reason: 'the original is kept');
+
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    expect(now(), before);
+    c.read(annotationsProvider.notifier).undoAnnotations();
+    expect(now().removeBackground, isTrue);
+  });
+
+  testWidgets('its opacity is set from the panel', (tester) async {
+    final c = await pump(tester);
+    await place(tester, c, await picture(tester, 40, 20), const Offset(300, 300));
+    await tester.drag(find.byType(Slider), const Offset(-500, 0));
+    await tester.pump();
+    expect((c.read(annotationsProvider).single as ImageAnnotation).opacity, 0.05);
+    expect(tester.widget<Image>(find.byType(Image)).opacity?.value, 0.05);
+  });
+
   testWidgets('the button asks for a file and arms the tool', (tester) async {
     final file = await tester.runAsync(() => makePng(40, 20));
     final c = await pump(tester, file: file);
@@ -161,6 +192,8 @@ void main() {
       pageNumber: 3,
       rect: PageRect(x: 1.5, y: 2.5, width: 30, height: 40),
       pngBase64: 'iVBORw0KGgo=',
+      opacity: 0.3,
+      removeBackground: true,
     );
     final json = (AnnotationStoreImpl()..add(a)).toJson();
     expect((AnnotationStoreImpl()..loadFromJson(json)).listAll(), [a]);

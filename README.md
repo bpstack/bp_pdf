@@ -25,7 +25,7 @@ Annotating a document — text, highlight and freehand drawing layered on top, o
 - **Whiteout ("tipp-ex")** — cover original content with an opaque rectangle, then write over it
 - **Freehand drawing** — sketch directly on the page
 - **Highlight areas** with a translucent color overlay
-- **Add pictures** (PNG or JPG), such as a scanned signature — move and resize them on the page
+- **Add pictures** (PNG or JPG), such as a scanned signature — move, resize, fade them or remove their white background
 - **Undo / redo** across the full annotation history
 - **Save** (`Ctrl+S`) and **Save as** (`Ctrl+Shift+S`) to a new PDF — the original file is never modified; pages are rasterized and annotations drawn on top with your chosen fonts
 - **Print** (`Ctrl+P`) with annotations, fitted to the paper

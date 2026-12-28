@@ -7,7 +7,6 @@ import 'package:path/path.dart' as p;
 
 import '../../../../core/errors/user_message.dart';
 import '../../../../core/result/result.dart';
-import '../../../annotation/domain/entities/annotation.dart';
 import '../../../annotation/presentation/providers/annotation_providers.dart';
 import '../../../annotation/presentation/widgets/properties_panel.dart';
 import '../../../annotation/presentation/widgets/tool_panel.dart';
@@ -604,8 +603,7 @@ class _PropertiesFab extends ConsumerWidget {
     final selectedId = ref.watch(selectedAnnotationProvider);
     // Only show FAB when there are properties to display.
     final hasProps = switch (tool) {
-      AnnotationTool.select => ref.watch(annotationsProvider).any(
-          (a) => a.id == selectedId && a is! ImageAnnotation),
+      AnnotationTool.select => selectedId != null,
       AnnotationTool.addImage => false,
       _ => true,
     };

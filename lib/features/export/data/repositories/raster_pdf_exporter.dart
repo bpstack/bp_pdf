@@ -18,6 +18,7 @@ import 'package:pdfrx/pdfrx.dart' hide PdfPoint;
 import '../../../../features/annotation/domain/entities/annotation.dart';
 import '../../../../services/font_registry/annotation_text_style.dart';
 import '../../../../services/font_registry/font_registry.dart';
+import '../../../../services/image_loader/remove_background.dart';
 import '../../domain/repositories/pdf_exporter.dart';
 
 /// Opción A export:
@@ -101,6 +102,12 @@ class RasterPdfExporter implements PdfExporter {
         for (final a in pageAnnotations.whereType<TextAnnotation>())
           a.id: await _layoutText(a, rasterScale, pageW),
       };
+      final pictures = <String, Uint8List>{
+        for (final a in pageAnnotations.whereType<ImageAnnotation>())
+          a.id: a.removeBackground
+              ? await removeBackground(base64Decode(a.pngBase64))
+              : base64Decode(a.pngBase64),
+      };
 
       pdfDoc.addPage(
         pw.Page(
@@ -113,7 +120,8 @@ class RasterPdfExporter implements PdfExporter {
                   background.toPdf(context.document), 0, 0, pageW, pageH);
               for (final a in pageAnnotations) {
                 canvas.saveContext();
-                _drawAnnotation(canvas, context, a, pageH, fonts, texts);
+                _drawAnnotation(
+                    canvas, context, a, pageH, fonts, texts, pictures);
                 canvas.restoreContext();
               }
             },
@@ -153,6 +161,7 @@ class RasterPdfExporter implements PdfExporter {
     double pageH,
     Map<String, pw.Font> fonts,
     Map<String, _TextLayout> texts,
+    Map<String, Uint8List> pictures,
   ) {
     switch (a) {
       case RectAnnotation(:final colorArgb, :final opacity) ||
@@ -179,14 +188,16 @@ class RasterPdfExporter implements PdfExporter {
         }
         canvas.strokePath();
 
-      case ImageAnnotation(:final pngBase64):
-        canvas.drawImage(
-          pdflib.PdfImage.file(context.document, bytes: base64Decode(pngBase64)),
-          a.rect.x,
-          pageH - a.rect.y - a.rect.height,
-          a.rect.width,
-          a.rect.height,
-        );
+      case ImageAnnotation(:final opacity):
+        canvas
+          ..setGraphicState(pdflib.PdfGraphicState(opacity: opacity))
+          ..drawImage(
+            pdflib.PdfImage.file(context.document, bytes: pictures[a.id]!),
+            a.rect.x,
+            pageH - a.rect.y - a.rect.height,
+            a.rect.width,
+            a.rect.height,
+          );
 
       case TextAnnotation():
         final layout = texts[a.id]!;

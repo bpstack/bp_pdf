@@ -122,6 +122,46 @@ void main() {
     expect(page.at(120, 245), (255, 255, 255), reason: 'below');
   });
 
+  test('a picture can be faded and lose its white background', () async {
+    // Left half red, right half white.
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder)
+      ..drawColor(const ui.Color(0xFFFFFFFF), ui.BlendMode.src)
+      ..drawRect(const ui.Rect.fromLTWH(0, 0, 10, 40),
+          ui.Paint()..color = const ui.Color(0xFFFF0000));
+    final image = await recorder.endRecording().toImage(80, 40);
+    final png = await image.toByteData(format: ui.ImageByteFormat.png);
+    final data = base64Encode(png!.buffer.asUint8List());
+
+    const box = PageRect(x: 100, y: 200, width: 80, height: 40);
+    const blue = Annotation.rect(
+        id: 'b', pageNumber: 1, rect: box, colorArgb: 0xFF0000FF);
+
+    final faded = await export([
+      white,
+      Annotation.image(
+          id: 'i', pageNumber: 1, rect: box, pngBase64: data, opacity: 0.5),
+    ]);
+    final (r, g, _) = faded.at(105, 220);
+    expect(r, greaterThan(240));
+    expect(g, inInclusiveRange(115, 140), reason: 'half red over white');
+
+    final clean = await export([
+      white,
+      blue,
+      Annotation.image(
+          id: 'i',
+          pageNumber: 1,
+          rect: box,
+          pngBase64: data,
+          removeBackground: true),
+    ]);
+    final (r1, _, b1) = clean.at(105, 220);
+    expect((r1 > 240, b1 < 15), (true, true), reason: 'the ink stays');
+    final (r2, _, b2) = clean.at(160, 220);
+    expect((r2 < 15, b2 > 240), (true, true), reason: 'the box shows through');
+  });
+
   test('annotations are drawn in list order', () async {
     const r = PageRect(x: 100, y: 100, width: 50, height: 50);
     final page = await export(const [

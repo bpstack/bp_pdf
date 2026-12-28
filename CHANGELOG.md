@@ -7,8 +7,8 @@
 - **Open with**: on Windows (with the installer) and Linux (with the `.deb`), open
   a PDF in BP PDF straight from the file manager.
 - **Pictures**: place a PNG or JPG on the page, such as a scanned signature, then
-  move it and resize it. It is only an image, not a certificate-based digital
-  signature.
+  move it, resize it, fade it or remove its white background. It is only an
+  image, not a certificate-based digital signature.
 
 ### Easier to use
 

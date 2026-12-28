@@ -54,9 +54,7 @@ class PropertiesPanel extends ConsumerWidget {
               .watch(annotationsProvider)
               .where((a) => a.id == selectedId)
               .firstOrNull;
-          // A picture has nothing to adjust here: it is moved and resized on
-          // the page.
-          if (ann != null && ann is! ImageAnnotation) {
+          if (ann != null) {
             title = _titleForAnnotation(ann);
             body = _SelectedAnnotationProps(annotation: ann);
           } else {
@@ -304,8 +302,26 @@ class _SelectedAnnotationProps extends ConsumerWidget {
           ),
         ]);
 
-      case ImageAnnotation():
-        return const SizedBox.shrink();
+      case ImageAnnotation(:final opacity, :final removeBackground):
+        return _PropsColumn(children: [
+          _SwitchRow(
+            label: 'Quitar fondo blanco',
+            value: removeBackground,
+            onChange: (v) => notifier.updateLocal(
+              (annotation as ImageAnnotation).copyWith(removeBackground: v),
+            ),
+          ),
+          _SliderRow(
+            label: 'Opacidad',
+            value: opacity,
+            min: 0.05,
+            max: 1.0,
+            displayPercent: true,
+            onChange: (v) => notifier.updateLocal(
+              (annotation as ImageAnnotation).copyWith(opacity: v),
+            ),
+          ),
+        ]);
     }
   }
 }
@@ -417,6 +433,39 @@ class _ColorRow extends StatelessWidget {
 }
 
 /// Labelled slider. [displayPercent] formats value as 0–100%.
+class _SwitchRow extends StatelessWidget {
+  const _SwitchRow({
+    required this.label,
+    required this.value,
+    required this.onChange,
+  });
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChange;
+
+  @override
+  Widget build(BuildContext context) {
+    return MergeSemantics(
+      child: InkWell(
+        onTap: () => onChange(!value),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(label, style: Theme.of(context).textTheme.bodySmall),
+            ),
+            Switch(
+              value: value,
+              onChanged: onChange,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _SliderRow extends StatefulWidget {
   const _SliderRow({
     required this.label,

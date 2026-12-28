@@ -59,12 +59,15 @@ sealed class Annotation with _$Annotation {
   }) = HighlightAnnotation;
 
   /// Picture, such as a scanned signature. It carries its own copy, so it does
-  /// not depend on the file it came from.
+  /// not depend on the file it came from. [pngBase64] is always the original:
+  /// [removeBackground] is applied when showing and exporting it.
   const factory Annotation.image({
     required String id,
     required int pageNumber,
     required PageRect rect,
     required String pngBase64,
+    @Default(1.0) double opacity,
+    @Default(false) bool removeBackground,
   }) = ImageAnnotation;
 
   /// JSON factory used by [json_serializable] to round-trip the sealed

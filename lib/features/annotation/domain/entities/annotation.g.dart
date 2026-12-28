@@ -101,6 +101,8 @@ ImageAnnotation _$ImageAnnotationFromJson(Map<String, dynamic> json) =>
       pageNumber: (json['pageNumber'] as num).toInt(),
       rect: PageRect.fromJson(json['rect'] as Map<String, dynamic>),
       pngBase64: json['pngBase64'] as String,
+      opacity: (json['opacity'] as num?)?.toDouble() ?? 1.0,
+      removeBackground: json['removeBackground'] as bool? ?? false,
       $type: json['runtimeType'] as String?,
     );
 
@@ -110,5 +112,7 @@ Map<String, dynamic> _$ImageAnnotationToJson(ImageAnnotation instance) =>
       'pageNumber': instance.pageNumber,
       'rect': instance.rect,
       'pngBase64': instance.pngBase64,
+      'opacity': instance.opacity,
+      'removeBackground': instance.removeBackground,
       'runtimeType': instance.$type,
     };
