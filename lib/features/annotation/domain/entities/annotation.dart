@@ -9,7 +9,7 @@ part 'annotation.g.dart';
 /// Sealed union of all annotation types.
 ///
 /// Variants: [TextAnnotation], [RectAnnotation] (Fase 2),
-/// [StrokeAnnotation], [HighlightAnnotation] (Fase 3).
+/// [StrokeAnnotation], [HighlightAnnotation] (Fase 3), [ImageAnnotation].
 /// All coordinates are in PDF points relative to the page origin (R5).
 @freezed
 sealed class Annotation with _$Annotation {
@@ -57,6 +57,15 @@ sealed class Annotation with _$Annotation {
     @Default(0xFFFFFF00) int colorArgb,
     @Default(0.4) double opacity,
   }) = HighlightAnnotation;
+
+  /// Picture, such as a scanned signature. It carries its own copy, so it does
+  /// not depend on the file it came from.
+  const factory Annotation.image({
+    required String id,
+    required int pageNumber,
+    required PageRect rect,
+    required String pngBase64,
+  }) = ImageAnnotation;
 
   /// JSON factory used by [json_serializable] to round-trip the sealed
   /// union. The generated `_$AnnotationFromJson` is produced by

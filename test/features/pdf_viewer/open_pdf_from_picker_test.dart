@@ -19,6 +19,9 @@ class _StubFileService implements FileService {
     calls++;
     return _file;
   }
+
+  @override
+  Future<Uint8List?> pickImage() async => null;
 }
 
 class _FakeRepository implements PdfRepository {

@@ -13,6 +13,10 @@ abstract class FileService {
   ///
   /// Returns the chosen file, or `null` if the user cancelled the dialog.
   Future<PickedFile?> pickPdf();
+
+  /// Same for a PNG or JPG picture. Returns its content, or `null` if the user
+  /// cancelled the dialog.
+  Future<Uint8List?> pickImage();
 }
 
 /// A file picked by the user: its [path], or its [bytes] when it has none.
@@ -49,5 +53,20 @@ class FileServiceImpl implements FileService {
       return PickedFile(displayName: displayName, path: path);
     }
     return PickedFile(displayName: displayName, bytes: await file.readAsBytes());
+  }
+
+  @override
+  Future<Uint8List?> pickImage() async {
+    final file = await fs.openFile(
+      acceptedTypeGroups: const <fs.XTypeGroup>[
+        fs.XTypeGroup(
+          label: 'Imágenes',
+          extensions: <String>['png', 'jpg', 'jpeg'],
+          mimeTypes: <String>['image/png', 'image/jpeg'],
+        ),
+      ],
+      confirmButtonText: 'Abrir',
+    );
+    return file?.readAsBytes();
   }
 }

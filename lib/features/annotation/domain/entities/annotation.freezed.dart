@@ -31,6 +31,10 @@ Annotation _$AnnotationFromJson(
           return HighlightAnnotation.fromJson(
             json
           );
+                case 'image':
+          return ImageAnnotation.fromJson(
+            json
+          );
         
           default:
             throw CheckedFromJsonException(
@@ -46,7 +50,7 @@ Annotation _$AnnotationFromJson(
 /// @nodoc
 mixin _$Annotation {
 
- String get id; int get pageNumber; PageRect get rect; int get colorArgb;
+ String get id; int get pageNumber; PageRect get rect;
 /// Create a copy of Annotation
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -59,16 +63,16 @@ $AnnotationCopyWith<Annotation> get copyWith => _$AnnotationCopyWithImpl<Annotat
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Annotation&&(identical(other.id, id) || other.id == id)&&(identical(other.pageNumber, pageNumber) || other.pageNumber == pageNumber)&&(identical(other.rect, rect) || other.rect == rect)&&(identical(other.colorArgb, colorArgb) || other.colorArgb == colorArgb));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Annotation&&(identical(other.id, id) || other.id == id)&&(identical(other.pageNumber, pageNumber) || other.pageNumber == pageNumber)&&(identical(other.rect, rect) || other.rect == rect));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,pageNumber,rect,colorArgb);
+int get hashCode => Object.hash(runtimeType,id,pageNumber,rect);
 
 @override
 String toString() {
-  return 'Annotation(id: $id, pageNumber: $pageNumber, rect: $rect, colorArgb: $colorArgb)';
+  return 'Annotation(id: $id, pageNumber: $pageNumber, rect: $rect)';
 }
 
 
@@ -79,7 +83,7 @@ abstract mixin class $AnnotationCopyWith<$Res>  {
   factory $AnnotationCopyWith(Annotation value, $Res Function(Annotation) _then) = _$AnnotationCopyWithImpl;
 @useResult
 $Res call({
- String id, int pageNumber, PageRect rect, int colorArgb
+ String id, int pageNumber, PageRect rect
 });
 
 
@@ -96,13 +100,12 @@ class _$AnnotationCopyWithImpl<$Res>
 
 /// Create a copy of Annotation
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? pageNumber = null,Object? rect = null,Object? colorArgb = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? pageNumber = null,Object? rect = null,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,pageNumber: null == pageNumber ? _self.pageNumber : pageNumber // ignore: cast_nullable_to_non_nullable
 as int,rect: null == rect ? _self.rect : rect // ignore: cast_nullable_to_non_nullable
-as PageRect,colorArgb: null == colorArgb ? _self.colorArgb : colorArgb // ignore: cast_nullable_to_non_nullable
-as int,
+as PageRect,
   ));
 }
 /// Create a copy of Annotation
@@ -132,14 +135,15 @@ extension AnnotationPatterns on Annotation {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( TextAnnotation value)?  text,TResult Function( RectAnnotation value)?  rect,TResult Function( StrokeAnnotation value)?  stroke,TResult Function( HighlightAnnotation value)?  highlight,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( TextAnnotation value)?  text,TResult Function( RectAnnotation value)?  rect,TResult Function( StrokeAnnotation value)?  stroke,TResult Function( HighlightAnnotation value)?  highlight,TResult Function( ImageAnnotation value)?  image,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case TextAnnotation() when text != null:
 return text(_that);case RectAnnotation() when rect != null:
 return rect(_that);case StrokeAnnotation() when stroke != null:
 return stroke(_that);case HighlightAnnotation() when highlight != null:
-return highlight(_that);case _:
+return highlight(_that);case ImageAnnotation() when image != null:
+return image(_that);case _:
   return orElse();
 
 }
@@ -157,14 +161,15 @@ return highlight(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( TextAnnotation value)  text,required TResult Function( RectAnnotation value)  rect,required TResult Function( StrokeAnnotation value)  stroke,required TResult Function( HighlightAnnotation value)  highlight,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( TextAnnotation value)  text,required TResult Function( RectAnnotation value)  rect,required TResult Function( StrokeAnnotation value)  stroke,required TResult Function( HighlightAnnotation value)  highlight,required TResult Function( ImageAnnotation value)  image,}){
 final _that = this;
 switch (_that) {
 case TextAnnotation():
 return text(_that);case RectAnnotation():
 return rect(_that);case StrokeAnnotation():
 return stroke(_that);case HighlightAnnotation():
-return highlight(_that);}
+return highlight(_that);case ImageAnnotation():
+return image(_that);}
 }
 /// A variant of `map` that fallback to returning `null`.
 ///
@@ -178,14 +183,15 @@ return highlight(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( TextAnnotation value)?  text,TResult? Function( RectAnnotation value)?  rect,TResult? Function( StrokeAnnotation value)?  stroke,TResult? Function( HighlightAnnotation value)?  highlight,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( TextAnnotation value)?  text,TResult? Function( RectAnnotation value)?  rect,TResult? Function( StrokeAnnotation value)?  stroke,TResult? Function( HighlightAnnotation value)?  highlight,TResult? Function( ImageAnnotation value)?  image,}){
 final _that = this;
 switch (_that) {
 case TextAnnotation() when text != null:
 return text(_that);case RectAnnotation() when rect != null:
 return rect(_that);case StrokeAnnotation() when stroke != null:
 return stroke(_that);case HighlightAnnotation() when highlight != null:
-return highlight(_that);case _:
+return highlight(_that);case ImageAnnotation() when image != null:
+return image(_that);case _:
   return null;
 
 }
@@ -202,13 +208,14 @@ return highlight(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String id,  int pageNumber,  PageRect rect,  String text,  String fontFamily,  double fontSize,  int colorArgb)?  text,TResult Function( String id,  int pageNumber,  PageRect rect,  int colorArgb,  double opacity)?  rect,TResult Function( String id,  int pageNumber,  List<PagePoint> points,  PageRect rect,  int colorArgb,  double strokeWidth)?  stroke,TResult Function( String id,  int pageNumber,  PageRect rect,  int colorArgb,  double opacity)?  highlight,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( String id,  int pageNumber,  PageRect rect,  String text,  String fontFamily,  double fontSize,  int colorArgb)?  text,TResult Function( String id,  int pageNumber,  PageRect rect,  int colorArgb,  double opacity)?  rect,TResult Function( String id,  int pageNumber,  List<PagePoint> points,  PageRect rect,  int colorArgb,  double strokeWidth)?  stroke,TResult Function( String id,  int pageNumber,  PageRect rect,  int colorArgb,  double opacity)?  highlight,TResult Function( String id,  int pageNumber,  PageRect rect,  String pngBase64)?  image,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case TextAnnotation() when text != null:
 return text(_that.id,_that.pageNumber,_that.rect,_that.text,_that.fontFamily,_that.fontSize,_that.colorArgb);case RectAnnotation() when rect != null:
 return rect(_that.id,_that.pageNumber,_that.rect,_that.colorArgb,_that.opacity);case StrokeAnnotation() when stroke != null:
 return stroke(_that.id,_that.pageNumber,_that.points,_that.rect,_that.colorArgb,_that.strokeWidth);case HighlightAnnotation() when highlight != null:
-return highlight(_that.id,_that.pageNumber,_that.rect,_that.colorArgb,_that.opacity);case _:
+return highlight(_that.id,_that.pageNumber,_that.rect,_that.colorArgb,_that.opacity);case ImageAnnotation() when image != null:
+return image(_that.id,_that.pageNumber,_that.rect,_that.pngBase64);case _:
   return orElse();
 
 }
@@ -226,13 +233,14 @@ return highlight(_that.id,_that.pageNumber,_that.rect,_that.colorArgb,_that.opac
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String id,  int pageNumber,  PageRect rect,  String text,  String fontFamily,  double fontSize,  int colorArgb)  text,required TResult Function( String id,  int pageNumber,  PageRect rect,  int colorArgb,  double opacity)  rect,required TResult Function( String id,  int pageNumber,  List<PagePoint> points,  PageRect rect,  int colorArgb,  double strokeWidth)  stroke,required TResult Function( String id,  int pageNumber,  PageRect rect,  int colorArgb,  double opacity)  highlight,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( String id,  int pageNumber,  PageRect rect,  String text,  String fontFamily,  double fontSize,  int colorArgb)  text,required TResult Function( String id,  int pageNumber,  PageRect rect,  int colorArgb,  double opacity)  rect,required TResult Function( String id,  int pageNumber,  List<PagePoint> points,  PageRect rect,  int colorArgb,  double strokeWidth)  stroke,required TResult Function( String id,  int pageNumber,  PageRect rect,  int colorArgb,  double opacity)  highlight,required TResult Function( String id,  int pageNumber,  PageRect rect,  String pngBase64)  image,}) {final _that = this;
 switch (_that) {
 case TextAnnotation():
 return text(_that.id,_that.pageNumber,_that.rect,_that.text,_that.fontFamily,_that.fontSize,_that.colorArgb);case RectAnnotation():
 return rect(_that.id,_that.pageNumber,_that.rect,_that.colorArgb,_that.opacity);case StrokeAnnotation():
 return stroke(_that.id,_that.pageNumber,_that.points,_that.rect,_that.colorArgb,_that.strokeWidth);case HighlightAnnotation():
-return highlight(_that.id,_that.pageNumber,_that.rect,_that.colorArgb,_that.opacity);}
+return highlight(_that.id,_that.pageNumber,_that.rect,_that.colorArgb,_that.opacity);case ImageAnnotation():
+return image(_that.id,_that.pageNumber,_that.rect,_that.pngBase64);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -246,13 +254,14 @@ return highlight(_that.id,_that.pageNumber,_that.rect,_that.colorArgb,_that.opac
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String id,  int pageNumber,  PageRect rect,  String text,  String fontFamily,  double fontSize,  int colorArgb)?  text,TResult? Function( String id,  int pageNumber,  PageRect rect,  int colorArgb,  double opacity)?  rect,TResult? Function( String id,  int pageNumber,  List<PagePoint> points,  PageRect rect,  int colorArgb,  double strokeWidth)?  stroke,TResult? Function( String id,  int pageNumber,  PageRect rect,  int colorArgb,  double opacity)?  highlight,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( String id,  int pageNumber,  PageRect rect,  String text,  String fontFamily,  double fontSize,  int colorArgb)?  text,TResult? Function( String id,  int pageNumber,  PageRect rect,  int colorArgb,  double opacity)?  rect,TResult? Function( String id,  int pageNumber,  List<PagePoint> points,  PageRect rect,  int colorArgb,  double strokeWidth)?  stroke,TResult? Function( String id,  int pageNumber,  PageRect rect,  int colorArgb,  double opacity)?  highlight,TResult? Function( String id,  int pageNumber,  PageRect rect,  String pngBase64)?  image,}) {final _that = this;
 switch (_that) {
 case TextAnnotation() when text != null:
 return text(_that.id,_that.pageNumber,_that.rect,_that.text,_that.fontFamily,_that.fontSize,_that.colorArgb);case RectAnnotation() when rect != null:
 return rect(_that.id,_that.pageNumber,_that.rect,_that.colorArgb,_that.opacity);case StrokeAnnotation() when stroke != null:
 return stroke(_that.id,_that.pageNumber,_that.points,_that.rect,_that.colorArgb,_that.strokeWidth);case HighlightAnnotation() when highlight != null:
-return highlight(_that.id,_that.pageNumber,_that.rect,_that.colorArgb,_that.opacity);case _:
+return highlight(_that.id,_that.pageNumber,_that.rect,_that.colorArgb,_that.opacity);case ImageAnnotation() when image != null:
+return image(_that.id,_that.pageNumber,_that.rect,_that.pngBase64);case _:
   return null;
 
 }
@@ -273,7 +282,7 @@ class TextAnnotation extends Annotation {
  final  String text;
  final  String fontFamily;
  final  double fontSize;
-@override final  int colorArgb;
+ final  int colorArgb;
 
 @JsonKey(name: 'runtimeType')
 final String $type;
@@ -364,7 +373,7 @@ class RectAnnotation extends Annotation {
 @override final  String id;
 @override final  int pageNumber;
 @override final  PageRect rect;
-@override final  int colorArgb;
+ final  int colorArgb;
 @JsonKey() final  double opacity;
 
 @JsonKey(name: 'runtimeType')
@@ -461,7 +470,7 @@ class StrokeAnnotation extends Annotation {
 }
 
 @override final  PageRect rect;
-@override final  int colorArgb;
+ final  int colorArgb;
 @JsonKey() final  double strokeWidth;
 
 @JsonKey(name: 'runtimeType')
@@ -552,7 +561,7 @@ class HighlightAnnotation extends Annotation {
 @override final  String id;
 @override final  int pageNumber;
 @override final  PageRect rect;
-@override@JsonKey() final  int colorArgb;
+@JsonKey() final  int colorArgb;
 @JsonKey() final  double opacity;
 
 @JsonKey(name: 'runtimeType')
@@ -617,6 +626,94 @@ as int,rect: null == rect ? _self.rect : rect // ignore: cast_nullable_to_non_nu
 as PageRect,colorArgb: null == colorArgb ? _self.colorArgb : colorArgb // ignore: cast_nullable_to_non_nullable
 as int,opacity: null == opacity ? _self.opacity : opacity // ignore: cast_nullable_to_non_nullable
 as double,
+  ));
+}
+
+/// Create a copy of Annotation
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$PageRectCopyWith<$Res> get rect {
+  
+  return $PageRectCopyWith<$Res>(_self.rect, (value) {
+    return _then(_self.copyWith(rect: value));
+  });
+}
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class ImageAnnotation extends Annotation {
+  const ImageAnnotation({required this.id, required this.pageNumber, required this.rect, required this.pngBase64, final  String? $type}): $type = $type ?? 'image',super._();
+  factory ImageAnnotation.fromJson(Map<String, dynamic> json) => _$ImageAnnotationFromJson(json);
+
+@override final  String id;
+@override final  int pageNumber;
+@override final  PageRect rect;
+ final  String pngBase64;
+
+@JsonKey(name: 'runtimeType')
+final String $type;
+
+
+/// Create a copy of Annotation
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ImageAnnotationCopyWith<ImageAnnotation> get copyWith => _$ImageAnnotationCopyWithImpl<ImageAnnotation>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$ImageAnnotationToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ImageAnnotation&&(identical(other.id, id) || other.id == id)&&(identical(other.pageNumber, pageNumber) || other.pageNumber == pageNumber)&&(identical(other.rect, rect) || other.rect == rect)&&(identical(other.pngBase64, pngBase64) || other.pngBase64 == pngBase64));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,id,pageNumber,rect,pngBase64);
+
+@override
+String toString() {
+  return 'Annotation.image(id: $id, pageNumber: $pageNumber, rect: $rect, pngBase64: $pngBase64)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ImageAnnotationCopyWith<$Res> implements $AnnotationCopyWith<$Res> {
+  factory $ImageAnnotationCopyWith(ImageAnnotation value, $Res Function(ImageAnnotation) _then) = _$ImageAnnotationCopyWithImpl;
+@override @useResult
+$Res call({
+ String id, int pageNumber, PageRect rect, String pngBase64
+});
+
+
+@override $PageRectCopyWith<$Res> get rect;
+
+}
+/// @nodoc
+class _$ImageAnnotationCopyWithImpl<$Res>
+    implements $ImageAnnotationCopyWith<$Res> {
+  _$ImageAnnotationCopyWithImpl(this._self, this._then);
+
+  final ImageAnnotation _self;
+  final $Res Function(ImageAnnotation) _then;
+
+/// Create a copy of Annotation
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? pageNumber = null,Object? rect = null,Object? pngBase64 = null,}) {
+  return _then(ImageAnnotation(
+id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as String,pageNumber: null == pageNumber ? _self.pageNumber : pageNumber // ignore: cast_nullable_to_non_nullable
+as int,rect: null == rect ? _self.rect : rect // ignore: cast_nullable_to_non_nullable
+as PageRect,pngBase64: null == pngBase64 ? _self.pngBase64 : pngBase64 // ignore: cast_nullable_to_non_nullable
+as String,
   ));
 }
 

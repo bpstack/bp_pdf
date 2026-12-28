@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../services/font_registry/font_registry.dart';
+import '../../../../services/image_loader/image_loader.dart';
 import '../../data/repositories/annotation_store_impl.dart';
 import '../../domain/entities/annotation.dart';
 import '../../domain/entities/page_rect.dart';
@@ -169,7 +170,14 @@ final highlightStyleProvider =
 ///
 /// [select] is the neutral tool: dragging empty space scrolls, pinching zooms
 /// and tapping an annotation selects it.
-enum AnnotationTool { select, addText, addRect, addStroke, addHighlight }
+enum AnnotationTool {
+  select,
+  addText,
+  addRect,
+  addStroke,
+  addHighlight,
+  addImage,
+}
 
 class AnnotationToolNotifier extends Notifier<AnnotationTool> {
   @override
@@ -186,6 +194,18 @@ class AnnotationToolNotifier extends Notifier<AnnotationTool> {
 
 final annotationToolProvider =
     NotifierProvider<AnnotationToolNotifier, AnnotationTool>(AnnotationToolNotifier.new);
+
+/// Picture already chosen, waiting for a tap on the page that places it.
+class PendingImageNotifier extends Notifier<LoadedImage?> {
+  @override
+  LoadedImage? build() => null;
+
+  void set(LoadedImage? image) => state = image;
+}
+
+final pendingImageProvider =
+    NotifierProvider<PendingImageNotifier, LoadedImage?>(
+        PendingImageNotifier.new);
 
 // ---------------------------------------------------------------------------
 // Selection

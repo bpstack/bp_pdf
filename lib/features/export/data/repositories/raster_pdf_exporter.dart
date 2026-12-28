@@ -1,3 +1,4 @@
+import 'dart:convert' show base64Decode;
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -177,6 +178,15 @@ class RasterPdfExporter implements PdfExporter {
           canvas.lineTo(p.x, pageH - p.y);
         }
         canvas.strokePath();
+
+      case ImageAnnotation(:final pngBase64):
+        canvas.drawImage(
+          pdflib.PdfImage.file(context.document, bytes: base64Decode(pngBase64)),
+          a.rect.x,
+          pageH - a.rect.y - a.rect.height,
+          a.rect.width,
+          a.rect.height,
+        );
 
       case TextAnnotation():
         final layout = texts[a.id]!;

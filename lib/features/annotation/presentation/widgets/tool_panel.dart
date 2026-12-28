@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../services/image_loader/image_loader.dart';
+import '../../../pdf_viewer/presentation/providers/pdf_session_provider.dart';
 import '../providers/annotation_providers.dart';
 
 /// Icon toolbar. Vertical (left side) on desktop; horizontal (top) on mobile.
@@ -30,6 +32,7 @@ class ToolPanel extends ConsumerWidget {
       String tooltip,
       AnnotationTool t, {
       Color? activeColor,
+      VoidCallback? onTap,
       required String label,
     }) {
       final active = tool == t;
@@ -45,7 +48,8 @@ class ToolPanel extends ConsumerWidget {
           selected: active,
           child: InkWell(
             borderRadius: BorderRadius.circular(8),
-            onTap: () => ref.read(annotationToolProvider.notifier).toggle(t),
+            onTap: onTap ??
+                () => ref.read(annotationToolProvider.notifier).toggle(t),
             child: Container(
               constraints: const BoxConstraints(minHeight: 52),
               decoration: BoxDecoration(
@@ -105,6 +109,9 @@ class ToolPanel extends ConsumerWidget {
           label: 'Dibujar'),
       btn(Icons.highlight, 'Resaltar zona', AnnotationTool.addHighlight,
           label: 'Resaltar'),
+      btn(Icons.image_outlined, 'Añadir una imagen, por ejemplo una firma',
+          AnnotationTool.addImage,
+          onTap: () => _chooseImage(context, ref), label: 'Imagen'),
 
       if (horizontal) _HDivider(scheme) else _VDivider(scheme),
 
@@ -161,6 +168,32 @@ class ToolPanel extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+/// Asks for a picture first; the next tap on the page places it.
+Future<void> _chooseImage(BuildContext context, WidgetRef ref) async {
+  final tool = ref.read(annotationToolProvider.notifier);
+  if (ref.read(annotationToolProvider) == AnnotationTool.addImage) {
+    tool.reset();
+    return;
+  }
+  final messenger = ScaffoldMessenger.of(context);
+  final pending = ref.read(pendingImageProvider.notifier);
+  final files = ref.read(fileServiceProvider);
+  try {
+    final bytes = await files.pickImage();
+    if (bytes == null) return;
+    pending.set(await loadImage(bytes));
+    tool.set(AnnotationTool.addImage);
+    messenger.showSnackBar(const SnackBar(
+      content: Text('Toca la página donde quieras poner la imagen.'),
+      duration: Duration(seconds: 3),
+    ));
+  } catch (_) {
+    messenger.showSnackBar(const SnackBar(
+      content: Text('No se pudo abrir la imagen. Prueba con un PNG o un JPG.'),
+    ));
   }
 }
 

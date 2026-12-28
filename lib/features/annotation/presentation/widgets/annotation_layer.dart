@@ -1,3 +1,4 @@
+import 'dart:convert' show base64Decode;
 import 'dart:math' show min, max;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
@@ -126,6 +127,17 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
   /// the edge of the page: past it, the handle could no longer be grabbed and
   /// that part would be missing from the saved PDF.
   Size _resizedSize(Annotation a, double scale) {
+    if (a is ImageAnnotation) {
+      // Keeps the proportions: follows the pointer along the diagonal.
+      final w = _resizeBaseW, h = _resizeBaseH;
+      final smallest = 10 / max(w, h);
+      final largest =
+          min((page.width - a.rect.x) / w, (page.height - a.rect.y) / h);
+      final factor =
+          (1 + (_resizeDx * w + _resizeDy * h) / scale / (w * w + h * h))
+              .clamp(smallest, max(smallest, largest));
+      return Size(w * factor, h * factor);
+    }
     final (minW, minH) = a is TextAnnotation ? (20.0, 10.0) : (3.0, 3.0);
     return Size(
       (_resizeBaseW + _resizeDx / scale)
@@ -160,12 +172,18 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
 
         final cursor = switch (tool) {
           AnnotationTool.addText => SystemMouseCursors.text,
-          AnnotationTool.addStroke => SystemMouseCursors.precise,
+          AnnotationTool.addStroke ||
+          AnnotationTool.addImage =>
+            SystemMouseCursors.precise,
           AnnotationTool.addRect ||
           AnnotationTool.addHighlight =>
             SystemMouseCursors.cell,
           _ => MouseCursor.defer,
         };
+
+        // Text and pictures have no box to draw: only a position.
+        final drawsBox = tool == AnnotationTool.addRect ||
+            tool == AnnotationTool.addHighlight;
 
         // pdfrx composes page overlays as siblings ON TOP of its scroll surface,
         // and a Stack hit-test stops at the first hit child. With the select
@@ -179,28 +197,25 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
             clipBehavior: Clip.none,
             children: <Widget>[
               // Tap layer that places new annotations.
-              if (tool == AnnotationTool.addText ||
-                  tool == AnnotationTool.addRect ||
-                  tool == AnnotationTool.addHighlight)
+              if (drawsBox ||
+                  tool == AnnotationTool.addText ||
+                  tool == AnnotationTool.addImage)
                 Positioned.fill(
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTapUp: (details) =>
                         _onBackgroundTap(context, details.localPosition, scale),
-                    // Text has no box to draw: only a position.
                     dragStartBehavior: DragStartBehavior.down,
-                    onPanStart: tool == AnnotationTool.addText
-                        ? null
-                        : (d) => setState(() {
+                    onPanStart: drawsBox
+                        ? (d) => setState(() {
                               _boxStart = d.localPosition;
                               _boxEnd = d.localPosition;
-                            }),
-                    onPanUpdate: tool == AnnotationTool.addText
-                        ? null
-                        : (d) => setState(() => _boxEnd = d.localPosition),
-                    onPanEnd: tool == AnnotationTool.addText
-                        ? null
-                        : (_) => _commitBox(scale),
+                            })
+                        : null,
+                    onPanUpdate: drawsBox
+                        ? (d) => setState(() => _boxEnd = d.localPosition)
+                        : null,
+                    onPanEnd: drawsBox ? (_) => _commitBox(scale) : null,
                     onPanCancel: _clearBox,
                     child: const SizedBox.expand(),
                   ),
@@ -401,6 +416,33 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
     ref.read(selectedAnnotationProvider.notifier).set(id);
   }
 
+  /// Places the chosen picture centred on ([x], [y]), in PDF points: a third of
+  /// the page wide, at most half of it tall, and always inside.
+  void _placeImage(double x, double y) {
+    final image = ref.read(pendingImageProvider);
+    ref.read(annotationToolProvider.notifier).set(AnnotationTool.select);
+    if (image == null) return;
+    ref.read(pendingImageProvider.notifier).set(null);
+
+    final factor =
+        min(page.width / 3 / image.width, page.height / 2 / image.height);
+    final w = image.width * factor;
+    final h = image.height * factor;
+    final id = 'a-${DateTime.now().microsecondsSinceEpoch}';
+    ref.read(annotationsProvider.notifier).addLocal(Annotation.image(
+          id: id,
+          pageNumber: page.pageNumber,
+          rect: PageRect(
+            x: (x - w / 2).clamp(0.0, page.width - w),
+            y: (y - h / 2).clamp(0.0, page.height - h),
+            width: w,
+            height: h,
+          ),
+          pngBase64: image.pngBase64,
+        ));
+    ref.read(selectedAnnotationProvider.notifier).set(id);
+  }
+
   Future<void> _onBackgroundTap(
     BuildContext context,
     Offset localPosition,
@@ -415,7 +457,9 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
     final double clampedRectX = xPoints.clamp(0, page.width - defaultRectW);
     final double clampedRectY = yPoints.clamp(0, page.height - defaultRectH);
 
-    if (tool == AnnotationTool.addText) {
+    if (tool == AnnotationTool.addImage) {
+      _placeImage(xPoints, yPoints);
+    } else if (tool == AnnotationTool.addText) {
       final id = 'a-${DateTime.now().microsecondsSinceEpoch}';
       final text = await showAnnotationTextDialog(context, initialText: '');
       if (!mounted) return;
@@ -741,6 +785,10 @@ class _AnnotationWidget extends ConsumerWidget {
           opacity: opacity,
           isSelected: isSelected,
         ),
+      ImageAnnotation(:final pngBase64) => _ImageAnnotationVisual(
+          pngBase64: pngBase64,
+          isSelected: isSelected,
+        ),
     };
 
     return GestureDetector(
@@ -846,6 +894,50 @@ class _RectAnnotationVisual extends StatelessWidget {
         border: isSelected
             ? Border.all(color: Colors.indigoAccent, width: 1.5)
             : null,
+      ),
+    );
+  }
+}
+
+class _ImageAnnotationVisual extends StatefulWidget {
+  const _ImageAnnotationVisual({
+    required this.pngBase64,
+    required this.isSelected,
+  });
+
+  final String pngBase64;
+  final bool isSelected;
+
+  @override
+  State<_ImageAnnotationVisual> createState() => _ImageAnnotationVisualState();
+}
+
+class _ImageAnnotationVisualState extends State<_ImageAnnotationVisual> {
+  // Kept between builds: new bytes on every frame of a drag would decode the
+  // picture again each time.
+  late Uint8List _bytes = base64Decode(widget.pngBase64);
+
+  @override
+  void didUpdateWidget(_ImageAnnotationVisual old) {
+    super.didUpdateWidget(old);
+    if (old.pngBase64 != widget.pngBase64) {
+      _bytes = base64Decode(widget.pngBase64);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      foregroundDecoration: BoxDecoration(
+        border: widget.isSelected
+            ? Border.all(color: Colors.indigoAccent, width: 1.5)
+            : null,
+      ),
+      child: Image.memory(
+        _bytes,
+        fit: BoxFit.fill,
+        gaplessPlayback: true,
+        filterQuality: FilterQuality.medium,
       ),
     );
   }

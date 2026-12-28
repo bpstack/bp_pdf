@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:bp_pdf/features/annotation/domain/entities/annotation.dart';
@@ -11,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../../support/init_pdfium.dart';
+import '../../support/make_png.dart';
 
 /// First page rendered at 1 px per point.
 class _Page {
@@ -91,6 +93,33 @@ void main() {
     final (r, g, b) = page.at(153, 118);
     expect((r, g), (255, 255));
     expect(b, inInclusiveRange(140, 165));
+  });
+
+  test('a picture is drawn in place and what is transparent shows the page',
+      () async {
+    final page = await export([
+      white,
+      const Annotation.rect(
+        id: 'blue',
+        pageNumber: 1,
+        rect: PageRect(x: 100, y: 200, width: 80, height: 40),
+        colorArgb: 0xFF0000FF,
+      ),
+      Annotation.image(
+        id: 'i',
+        pageNumber: 1,
+        rect: const PageRect(x: 100, y: 200, width: 80, height: 40),
+        pngBase64: base64Encode(await makePng(80, 40)),
+      ),
+    ]);
+    final (r1, _, b1) = page.at(120, 220);
+    expect(r1, greaterThan(240), reason: 'left half: the red picture');
+    expect(b1, lessThan(15));
+    final (r2, _, b2) = page.at(160, 220);
+    expect(r2, lessThan(15), reason: 'right half: the blue box behind');
+    expect(b2, greaterThan(240));
+    expect(page.at(120, 195), (255, 255, 255), reason: 'above');
+    expect(page.at(120, 245), (255, 255, 255), reason: 'below');
   });
 
   test('annotations are drawn in list order', () async {

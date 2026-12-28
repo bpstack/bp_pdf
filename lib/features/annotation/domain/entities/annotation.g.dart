@@ -94,3 +94,21 @@ Map<String, dynamic> _$HighlightAnnotationToJson(
   'opacity': instance.opacity,
   'runtimeType': instance.$type,
 };
+
+ImageAnnotation _$ImageAnnotationFromJson(Map<String, dynamic> json) =>
+    ImageAnnotation(
+      id: json['id'] as String,
+      pageNumber: (json['pageNumber'] as num).toInt(),
+      rect: PageRect.fromJson(json['rect'] as Map<String, dynamic>),
+      pngBase64: json['pngBase64'] as String,
+      $type: json['runtimeType'] as String?,
+    );
+
+Map<String, dynamic> _$ImageAnnotationToJson(ImageAnnotation instance) =>
+    <String, dynamic>{
+      'id': instance.id,
+      'pageNumber': instance.pageNumber,
+      'rect': instance.rect,
+      'pngBase64': instance.pngBase64,
+      'runtimeType': instance.$type,
+    };

@@ -26,6 +26,7 @@ class MoveAnnotation {
           ),
         ),
       HighlightAnnotation() => existing.copyWith(rect: newRect),
+      ImageAnnotation() => existing.copyWith(rect: newRect),
     };
     return _store.update(moved);
   }

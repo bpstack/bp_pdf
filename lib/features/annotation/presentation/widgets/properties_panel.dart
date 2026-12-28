@@ -45,13 +45,18 @@ class PropertiesPanel extends ConsumerWidget {
       case AnnotationTool.addStroke:
         title = 'Trazo';
         body = const _StrokeDefaults();
+      case AnnotationTool.addImage:
+        title = null;
+        body = null;
       case AnnotationTool.select:
         if (selectedId != null) {
           final ann = ref
               .watch(annotationsProvider)
               .where((a) => a.id == selectedId)
               .firstOrNull;
-          if (ann != null) {
+          // A picture has nothing to adjust here: it is moved and resized on
+          // the page.
+          if (ann != null && ann is! ImageAnnotation) {
             title = _titleForAnnotation(ann);
             body = _SelectedAnnotationProps(annotation: ann);
           } else {
@@ -97,6 +102,7 @@ class PropertiesPanel extends ConsumerWidget {
         RectAnnotation() => 'Tapar',
         HighlightAnnotation() => 'Resaltado',
         StrokeAnnotation() => 'Trazo',
+        ImageAnnotation() => 'Imagen',
       };
 }
 
@@ -297,6 +303,9 @@ class _SelectedAnnotationProps extends ConsumerWidget {
             ),
           ),
         ]);
+
+      case ImageAnnotation():
+        return const SizedBox.shrink();
     }
   }
 }
