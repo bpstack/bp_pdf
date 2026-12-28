@@ -29,7 +29,7 @@ void main() {
       expect(FontRegistry.byName(''), isNull);
     });
 
-    test('every family uses a permissive license (ROADMAP rule)', () {
+    test('every family uses a permissive license', () {
       const allowed = <String>{'OFL-1.1', 'Apache-2.0', 'MIT', 'BSD-3-Clause'};
 
       for (final f in FontRegistry.curado) {

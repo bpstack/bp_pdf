@@ -8,7 +8,7 @@
 ## Prerequisitos comunes
 
 - **Flutter estable** ≥ 3.44 con **Dart** ≥ 3.12  
-  Instalado en `C:\src\flutter` (sin espacios, sin admin). Añadir `C:\src\flutter\bin` al PATH de usuario.
+  Instalar en una ruta sin espacios ni permisos de administrador (p. ej. `C:\src\flutter`) y añadir su `bin` al PATH de usuario.
 - Verificar: `flutter doctor`
 
 ---
@@ -104,7 +104,7 @@ Salen con el número de versión de `pubspec.yaml`:
 |---|---|
 | Windows: instalador y `.zip` | Workflow **Packages** de GitHub Actions |
 | Linux: `.deb` y `.tar.gz` | Workflow **Packages**, o `bash packaging/linux/build_deb.sh` tras el build release |
-| Android: `.apk` | `flutter build apk --release` **en el PC principal** |
+| Android: `.apk` | `flutter build apk --release` **en local**, con la clave de firma |
 
 El workflow deja los paquetes como artefactos y no publica nada. El APK no se
 compila ahí: tiene que ir firmado con la misma clave que la v1.0.0 o los usuarios

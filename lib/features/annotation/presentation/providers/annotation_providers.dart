@@ -310,5 +310,5 @@ final undoRedoProvider = Provider<({bool canUndo, bool canRedo})>((ref) {
   return (canUndo: store.canUndo, canRedo: store.canRedo);
 });
 
-/// Font catalog (ROADMAP §2.5) exposed to the UI.
+/// Font catalog exposed to the UI.
 final curadoFontsProvider = Provider<List<FontFamily>>((ref) => FontRegistry.curado);

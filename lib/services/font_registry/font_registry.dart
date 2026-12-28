@@ -1,4 +1,4 @@
-/// Catalog of TTF font families bundled with the app (ROADMAP §2.5).
+/// Catalog of TTF font families bundled with the app.
 ///
 /// The list is the only thing the domain/presentation layers know about
 /// the font set: the actual TTF asset declarations live in

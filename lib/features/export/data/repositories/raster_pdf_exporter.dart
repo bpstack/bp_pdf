@@ -19,14 +19,14 @@ import '../../../../services/font_registry/annotation_text_style.dart';
 import '../../../../services/font_registry/font_registry.dart';
 import '../../domain/repositories/pdf_exporter.dart';
 
-/// Opción A export (ROADMAP §2.4):
+/// Opción A export:
 ///  1. Rasterise each page at [dpi] using pdfrx.
 ///  2. Build a new PDF with the `pdf` package, placing the raster as background.
 ///  3. Draw all annotations on top in PDF-point coordinates, in list order
 ///     (the z-order the user sees on screen).
 ///  4. Write the result to [outputPath] — original file is never touched.
 ///
-/// Fonts from the curated set (ROADMAP §2.5) are embedded using their TTF
+/// Fonts from the curated set are embedded using their TTF
 /// assets so they display correctly in other PDF readers.
 class RasterPdfExporter implements PdfExporter {
   const RasterPdfExporter({

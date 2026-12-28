@@ -95,7 +95,7 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # Curated font set (ROADMAP §2.5). Each family ships with Regular
+  # Curated font set. Each family ships with Regular
   # only for Fase 2; more weights can be added without changing the
   # public API. Family names match the ones exposed by FontRegistry.
   fonts:

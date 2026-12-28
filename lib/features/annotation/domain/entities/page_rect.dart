@@ -8,7 +8,7 @@ part 'page_rect.g.dart';
 /// Origin is the page's top-left corner (matches Flutter's render box
 /// coordinates). The page's bounds in this unit are
 /// `[0, pageWidth] x [0, pageHeight]` (in points). Coordinate system
-/// is fixed regardless of zoom/scroll (ROADMAP §2.2, R5).
+/// is fixed regardless of zoom/scroll.
 @freezed
 abstract class PageRect with _$PageRect {
   const factory PageRect({

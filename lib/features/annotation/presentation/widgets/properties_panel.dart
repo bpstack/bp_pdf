@@ -9,7 +9,7 @@ import 'annotation_layer.dart';
 // Public entry point
 // ---------------------------------------------------------------------------
 
-/// Right-side contextual properties panel (ROADMAP Fase 6).
+/// Right-side contextual properties panel.
 ///
 /// Shows editable defaults for the active annotation tool, or live-editable
 /// properties for the currently-selected annotation. Hides itself when there

@@ -6,7 +6,7 @@ typedef ExportProgress = void Function(int donePages, int totalPages);
 /// Contract for the PDF export engine.
 ///
 /// The domain layer defines only this interface; the data layer provides
-/// [RasterPdfExporter] (Opción A: rasterise + overlay). See ROADMAP §2.4.
+/// [RasterPdfExporter] (Opción A: rasterise + overlay).
 abstract class PdfExporter {
   /// Render all pages at [dpi], draw the annotations on top, and return the
   /// resulting PDF as bytes. Used directly for "share" flows (mobile) and by
