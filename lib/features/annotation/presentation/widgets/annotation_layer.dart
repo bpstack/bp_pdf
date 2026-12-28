@@ -3,6 +3,7 @@ import 'dart:math' show min, max;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdfrx/pdfrx.dart';
 
@@ -121,14 +122,26 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
     setState(() { _movingId = null; _moveDx = 0; _moveDy = 0; });
   }
 
+  /// Size of [a], in PDF points, with the ongoing resize applied. It stops at
+  /// the edge of the page: past it, the handle could no longer be grabbed and
+  /// that part would be missing from the saved PDF.
+  Size _resizedSize(Annotation a, double scale) {
+    final (minW, minH) = a is TextAnnotation ? (20.0, 10.0) : (3.0, 3.0);
+    return Size(
+      (_resizeBaseW + _resizeDx / scale)
+          .clamp(minW, max(minW, page.width - a.rect.x)),
+      (_resizeBaseH + _resizeDy / scale)
+          .clamp(minH, max(minH, page.height - a.rect.y)),
+    );
+  }
+
   void _onResizeEnd(String id, double scale) {
     final a = ref.read(annotationsProvider).where((a) => a.id == id).firstOrNull;
     if (a != null) {
       // Text resizes both dims like rect: once resized it becomes a fixed box.
-      final newW = (_resizeBaseW + _resizeDx / scale).clamp(20.0, double.infinity);
-      final newH = (_resizeBaseH + _resizeDy / scale).clamp(10.0, double.infinity);
+      final size = _resizedSize(a, scale);
       ref.read(annotationsProvider.notifier).moveLocal(
-            id, a.rect.copyWith(width: newW, height: newH));
+            id, a.rect.copyWith(width: size.width, height: size.height));
     }
     setState(() { _resizingId = null; _resizeDx = 0; _resizeDy = 0; });
   }
@@ -230,9 +243,9 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
     double effHpx; // effective height in screen pixels
 
     if (isResizing) {
-      // Use the captured base (PDF points) + live delta → convert to pixels.
-      effWpx = (_resizeBaseW * scale + _resizeDx).clamp(20.0, double.infinity);
-      effHpx = (_resizeBaseH * scale + _resizeDy).clamp(10.0, double.infinity);
+      final size = _resizedSize(a, scale);
+      effWpx = size.width * scale;
+      effHpx = size.height * scale;
     } else {
       // Prefer explicit rect dims; fall back to rendered size only for an
       // auto-sized text box that has not been resized yet (width/height == 0).
@@ -281,27 +294,21 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
 
   /// Builds a [Positioned] for [a], expanding its dimensions live during resize.
   Widget _buildPositioned(Annotation a, double scale, String? selectedId) {
-    final isResizing = _resizingId == a.id;
+    final double? displayW;
+    final double? displayH;
 
-    double? displayW;
-    double? displayH;
-
-    if (a is TextAnnotation) {
+    if (_resizingId == a.id) {
+      final size = _resizedSize(a, scale);
+      displayW = size.width;
+      displayH = size.height;
+    } else if (a is TextAnnotation) {
       // Auto-size (null) until the user resizes; afterwards it is a fixed box
       // with explicit width AND height, exactly like a rect.
-      displayW = isResizing
-          ? (_resizeBaseW + _resizeDx / scale).clamp(20.0, double.infinity)
-          : (a.rect.width > 0 ? a.rect.width : null);
-      displayH = isResizing
-          ? (_resizeBaseH + _resizeDy / scale).clamp(10.0, double.infinity)
-          : (a.rect.height > 0 ? a.rect.height : null);
+      displayW = a.rect.width > 0 ? a.rect.width : null;
+      displayH = a.rect.height > 0 ? a.rect.height : null;
     } else {
-      displayW = isResizing
-          ? (_resizeBaseW + _resizeDx / scale).clamp(10.0, double.infinity)
-          : a.rect.width;
-      displayH = isResizing
-          ? (_resizeBaseH + _resizeDy / scale).clamp(10.0, double.infinity)
-          : a.rect.height;
+      displayW = a.rect.width;
+      displayH = a.rect.height;
     }
 
     final moveOffX = _movingId == a.id ? _moveDx : 0.0;
@@ -318,6 +325,8 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
         scale: scale,
         isSelected: a.id == selectedId,
         autoSizeText: a is TextAnnotation && displayW == null,
+        maxTextWidth: scale *
+            textMaxWidth(boxWidth: 0, x: a.rect.x, pageWidth: page.width),
         onMoveStart: _onMoveStart,
         onMoveUpdate: _onMoveUpdate,
         onMoveEnd: _onMoveEnd,
@@ -403,8 +412,6 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
     // Pages can be smaller than the default box.
     final double defaultRectW = min(150, page.width);
     final double defaultRectH = min(40, page.height);
-    final double clampedX = xPoints.clamp(0, page.width.toDouble());
-    final double clampedY = yPoints.clamp(0, page.height.toDouble());
     final double clampedRectX = xPoints.clamp(0, page.width - defaultRectW);
     final double clampedRectY = yPoints.clamp(0, page.height - defaultRectH);
 
@@ -415,10 +422,12 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
       ref.read(annotationToolProvider.notifier).set(AnnotationTool.select);
       if (text == null || text.trim().isEmpty) return;
       final style = ref.read(textStyleProvider);
+      final position = _placeText(text.trim(), style, xPoints, yPoints);
       ref.read(annotationsProvider.notifier).addLocal(Annotation.text(
             id: id,
             pageNumber: page.pageNumber,
-            rect: PageRect(x: clampedX, y: clampedY, width: 0, height: 0),
+            rect: PageRect(
+                x: position.dx, y: position.dy, width: 0, height: 0),
             text: text.trim(),
             fontFamily: style.fontFamily,
             fontSize: style.fontSize,
@@ -429,6 +438,36 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
       _addBox(PageRect(
           x: clampedRectX, y: clampedRectY, width: defaultRectW, height: defaultRectH));
     }
+  }
+
+  /// Where to put a new [text] tapped at ([x], [y]), in PDF points: right there,
+  /// or as far back as it takes to fit in the page. A long one wraps instead of
+  /// moving further than needed for a readable column.
+  Offset _placeText(String text, TextStyleSpec style, double x, double y) {
+    const minColumn = 120.0;
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: annotationTextStyle(
+          fontFamily: style.fontFamily,
+          fontSize: style.fontSize,
+          colorArgb: style.colorArgb,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final width = min(painter.width + 2 * kTextPaddingX, minColumn);
+    final double left = x.clamp(0.0, max(0.0, page.width - width));
+    painter.layout(
+      maxWidth: max(
+        0.0,
+        textMaxWidth(boxWidth: 0, x: left, pageWidth: page.width) -
+            2 * kTextPaddingX,
+      ),
+    );
+    final height = painter.height + 2 * kTextPaddingY;
+    painter.dispose();
+    return Offset(left, y.clamp(0.0, max(0.0, page.height - height)));
   }
 }
 
@@ -441,6 +480,8 @@ Future<String?> showAnnotationTextDialog(
   return showDialog<String>(
     context: context,
     useRootNavigator: true,
+    // A stray click outside must not throw away what was typed.
+    barrierDismissible: false,
     builder: (_) => _TextInputDialog(initialText: initialText),
   );
 }
@@ -476,15 +517,28 @@ class _TextInputDialogState extends State<_TextInputDialog> {
     super.dispose();
   }
 
+  void _accept() => Navigator.of(context).pop(_controller.text);
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Texto'),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        maxLines: null,
-        decoration: const InputDecoration(hintText: 'Escribe el texto'),
+      content: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.enter, control: true):
+              _accept,
+          const SingleActivator(LogicalKeyboardKey.escape): () =>
+              Navigator.of(context).pop(),
+        },
+        child: TextField(
+          controller: _controller,
+          autofocus: true,
+          maxLines: null,
+          decoration: InputDecoration(
+            hintText: 'Escribe el texto',
+            helperText: isTouchPlatform ? null : 'Ctrl+Intro para aceptar',
+          ),
+        ),
       ),
       actions: [
         TextButton(
@@ -492,7 +546,7 @@ class _TextInputDialogState extends State<_TextInputDialog> {
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: () => Navigator.of(context).pop(_controller.text),
+          onPressed: _accept,
           child: const Text('Aceptar'),
         ),
       ],
@@ -537,6 +591,13 @@ class _StrokeDrawingLayerState extends ConsumerState<_StrokeDrawingLayer> {
       }),
       onPanUpdate: (d) => setState(() => _screenPoints.add(d.localPosition)),
       onPanEnd: (_) => _commitStroke(),
+      // A tap leaves a dot, as a pen would: the one on an "i", a full stop.
+      onTapUp: (d) {
+        _screenPoints
+          ..clear()
+          ..add(d.localPosition);
+        _commitStroke();
+      },
       child: CustomPaint(
         painter: InProgressStrokePainter(
           points: List<Offset>.from(_screenPoints),
@@ -549,9 +610,10 @@ class _StrokeDrawingLayerState extends ConsumerState<_StrokeDrawingLayer> {
   }
 
   void _commitStroke() {
-    if (_screenPoints.length < 2) {
-      setState(() => _screenPoints.clear());
-      return;
+    if (_screenPoints.isEmpty) return;
+    // Round caps turn a tiny segment into a dot, on screen and in the PDF.
+    if (_screenPoints.length == 1) {
+      _screenPoints.add(_screenPoints.first + const Offset(0.01, 0));
     }
 
     final scale = widget.scale;
@@ -613,6 +675,7 @@ class _AnnotationWidget extends ConsumerWidget {
     required this.scale,
     required this.isSelected,
     required this.autoSizeText,
+    required this.maxTextWidth,
     required this.onMoveStart,
     required this.onMoveUpdate,
     required this.onMoveEnd,
@@ -623,6 +686,8 @@ class _AnnotationWidget extends ConsumerWidget {
   final bool isSelected;
   /// True when this TextAnnotation has no explicit width and should auto-size.
   final bool autoSizeText;
+  /// Room, in pixels, between an auto-sized text and the edge of the page.
+  final double maxTextWidth;
   final void Function(String id) onMoveStart;
   final void Function(double dx, double dy) onMoveUpdate;
   final void Function(String id, double scale) onMoveEnd;
@@ -646,6 +711,7 @@ class _AnnotationWidget extends ConsumerWidget {
           colorArgb: colorArgb,
           isSelected: isSelected,
           autoSize: autoSizeText,
+          maxWidth: maxTextWidth,
         ),
       RectAnnotation(:final colorArgb, :final opacity) => _RectAnnotationVisual(
           colorArgb: colorArgb,
@@ -710,6 +776,7 @@ class _TextAnnotationVisual extends StatelessWidget {
     required this.colorArgb,
     required this.isSelected,
     required this.autoSize,
+    required this.maxWidth,
   });
 
   final String text;
@@ -718,9 +785,10 @@ class _TextAnnotationVisual extends StatelessWidget {
   final double scale;
   final int colorArgb;
   final bool isSelected;
-  /// When true the widget shrink-wraps to fit the text (no explicit parent width).
+  /// When true the widget shrink-wraps to fit the text, up to [maxWidth].
   /// When false the parent Positioned constrains the width and text wraps within it.
   final bool autoSize;
+  final double maxWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -749,7 +817,10 @@ class _TextAnnotationVisual extends StatelessWidget {
       ),
     );
     if (autoSize) {
-      return IntrinsicWidth(child: IntrinsicHeight(child: inner));
+      return ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: IntrinsicWidth(child: IntrinsicHeight(child: inner)),
+      );
     }
     // Fixed box (after resize): clip overflowing text to the box bounds.
     return ClipRect(child: inner);
