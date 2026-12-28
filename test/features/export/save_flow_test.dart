@@ -5,6 +5,7 @@ import 'package:bp_pdf/features/annotation/domain/entities/page_rect.dart';
 import 'package:bp_pdf/features/annotation/presentation/providers/annotation_providers.dart';
 import 'package:bp_pdf/features/export/presentation/providers/export_providers.dart';
 import 'package:bp_pdf/features/pdf_viewer/presentation/providers/pdf_session_provider.dart';
+import 'package:bp_pdf/features/project/data/repositories/project_repository_impl.dart';
 import 'package:bp_pdf/features/project/presentation/providers/project_providers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -242,5 +243,41 @@ void main() {
     expect(c.read(pdfRepositoryProvider).isOpen, isTrue);
     expect(await c.read(pdfRepositoryProvider).renderThumbnail(pageNumber: 1),
         isNotNull);
+  });
+
+  test('on Android recents keep the PDF: the picked path is temporary',
+      () async {
+    final android = ProviderContainer(overrides: [
+      projectRepositoryProvider
+          .overrideWithValue(ProjectRepositoryImpl(copiesPdf: true)),
+    ]);
+    addTearDown(android.dispose);
+    final opened =
+        await android.read(pdfRepositoryProvider).openPdfFromPath(original);
+    android.read(pdfSessionProvider.notifier).set(opened.valueOrNull!);
+    android.read(annotationsProvider.notifier).addLocal(_rect('a'));
+    await android.read(projectsProvider.notifier).saveCurrentSession();
+    await android.read(pdfRepositoryProvider).close();
+    await c.read(pdfRepositoryProvider).close();
+
+    // The system empties the cache.
+    await File(original).delete();
+    await android.read(projectsProvider.notifier).refresh();
+    final recent = (await android.read(projectsProvider.future)).single;
+    expect(recent.isAvailable, isTrue);
+    await android.read(projectsProvider.notifier).openProject(recent);
+    expect(android.read(annotationsProvider), hasLength(1));
+    await android.read(pdfRepositoryProvider).close();
+  });
+
+  test('saving reports its progress up to the last page', () async {
+    final seen = <num>[];
+    c.listen(exportProvider, (_, s) {
+      if (s.progress != null) seen.add(s.progress!);
+    });
+    annotations().addLocal(_rect('a'));
+    await exporter().save(dpi: 72);
+    expect(seen.last, 1);
+    expect(c.read(exportProvider).isLoading, isFalse);
   });
 }

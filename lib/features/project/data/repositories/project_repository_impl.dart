@@ -27,6 +27,13 @@ import '../../domain/repositories/project_repository.dart';
 /// Without `sourcePath` the PDF is a copy next to it, `document.pdf`: Android,
 /// where the picker gives no lasting path, and projects saved by v1.0.0.
 class ProjectRepositoryImpl implements ProjectRepository {
+  ProjectRepositoryImpl({bool? copiesPdf})
+      : _copiesPdf = copiesPdf ?? Platform.isAndroid;
+
+  /// Android's picker only gives a path to a temporary copy in the cache, which
+  /// the system can empty at any time: the PDF has to be kept here.
+  final bool _copiesPdf;
+
   static const _uuid = Uuid();
 
   /// `Documents/bp_pdf/projects`: still the root on Android. On desktop only
@@ -35,7 +42,7 @@ class ProjectRepositoryImpl implements ProjectRepository {
   Future<Directory> get _documentsRoot async => Directory(p.join(
       (await getApplicationDocumentsDirectory()).path, 'bp_pdf', 'projects'));
 
-  Future<Directory> get _root async => Platform.isAndroid
+  Future<Directory> get _root async => _copiesPdf
       ? await _documentsRoot
       : Directory(
           p.join((await getApplicationSupportDirectory()).path, 'recent'));
@@ -67,6 +74,11 @@ class ProjectRepositoryImpl implements ProjectRepository {
       if (pdfBytes != null) {
         await dir.create(recursive: true);
         await copy.writeAsBytes(pdfBytes);
+      } else if (pdfSourcePath != null && _copiesPdf) {
+        await dir.create(recursive: true);
+        // Aside and rename: a half-written copy would pass for a good one.
+        final tmp = await File(pdfSourcePath).copy('${copy.path}.tmp');
+        await tmp.rename(copy.path);
       } else if (pdfSourcePath != null) {
         sourcePath = p.absolute(pdfSourcePath);
       } else {
