@@ -2,36 +2,66 @@
 
 [![CI](https://github.com/bpstack/bp_pdf/actions/workflows/ci.yml/badge.svg)](https://github.com/bpstack/bp_pdf/actions/workflows/ci.yml)
 
-A local-first PDF annotation editor built with Flutter. Everything runs on your device — no server, no accounts, no internet required.
+**A local-first PDF annotation editor for Windows, Linux and Android.** Write, highlight, draw, cover and sign on top of any PDF. Everything runs on your device: no server, no accounts, no internet required.
+
+[**Download the latest version**](https://github.com/bpstack/bp_pdf/releases/latest) · [Changelog](CHANGELOG.md) · [Privacy policy](PRIVACY.md)
+
+![Editor with a highlighted, commented and signed document](docs/screenshots/editor-light.webp)
+
+## Features
+
+**Annotate**
+
+- **Text** in five font families, with any size and a choice of colours
+- **Highlight** or **cover** ("tipp-ex") any area, with adjustable colour and opacity
+- **Freehand drawing** with adjustable colour and width
+- **Pictures** (PNG or JPG), such as a scanned signature: move, resize, fade them or remove their white background
+- **Undo and redo**; every annotation stays editable: select it to move, restyle or delete it
+
+**Open and navigate**
+
+- **Open with** BP PDF from the file manager (Windows installer and Linux `.deb`)
+- **Thumbnails**, page jump, zoom and fit to page
+- **Recent documents**: pick up where you left off, with the annotations still editable
+
+**Save and share**
+
+- **Save** and **Save as** to a new PDF; the original file is never modified
+- **Print** with annotations, fitted to the paper
+- **Share** the annotated PDF from Android
+- **Unsaved changes warning** before closing or opening another document
+
+**Light and dark themes** follow the system, and the layout adapts to desktop and phone. The interface is in Spanish.
+
+### Good to know
+
+- Saved PDFs contain each page as an image, so their text cannot be selected.
+- A signature is a picture, not a certificate-based digital signature.
+- Password-protected PDFs are not supported.
 
 ## Screenshots
 
-Clean start screen — open any PDF from your file system:
+| Dark theme and text styles | Start screen with recent documents |
+|---|---|
+| ![Dark theme with the text panel open](docs/screenshots/editor-dark.webp) | ![Start screen listing recent documents](docs/screenshots/start.webp) |
 
-![Home screen](docs/screenshots/1-home.webp)
+**Android**
 
-Viewer with zoom, page navigation and a thumbnail sidebar:
+| Annotated document | Colour and opacity | Signature as a picture |
+|---|---|---|
+| ![Annotated document on Android](docs/screenshots/android-editor.webp) | ![Highlight colour and opacity on Android](docs/screenshots/android-highlight.webp) | ![Signature placed on the page on Android](docs/screenshots/android-signature.webp) |
 
-![PDF viewer with thumbnail sidebar](docs/screenshots/2-viewer.webp)
+## Keyboard shortcuts
 
-Annotating a document — text, highlight and freehand drawing layered on top, original file untouched:
-
-![Annotated PDF](docs/screenshots/3-annotated.webp)
-
-## What it does
-
-- **Open PDFs** from the app or with *Open with* in your file manager, and navigate them with zoom and a thumbnail sidebar
-- **Add text** on top of any page — pick font family, size, and color; move or delete annotations freely
-- **Whiteout ("tipp-ex")** — cover original content with an opaque rectangle, then write over it
-- **Freehand drawing** — sketch directly on the page
-- **Highlight areas** with a translucent color overlay
-- **Add pictures** (PNG or JPG), such as a scanned signature — move, resize, fade them or remove their white background
-- **Undo / redo** across the full annotation history
-- **Save** (`Ctrl+S`) and **Save as** (`Ctrl+Shift+S`) to a new PDF — the original file is never modified; pages are rasterized and annotations drawn on top with your chosen fonts
-- **Print** (`Ctrl+P`) with annotations, fitted to the paper
-- **Recent documents** — pick up any saved document with its annotations still editable
-- **Unsaved changes warning** when closing or opening another document
-- **Light and dark theme**, responsive layout (desktop sidebar panel / mobile bottom sheet)
+| Shortcut | Action |
+|---|---|
+| `Ctrl+O` | Open |
+| `Ctrl+S` / `Ctrl+Shift+S` | Save / Save as |
+| `Ctrl+P` | Print |
+| `Ctrl+Z` / `Ctrl+Y` or `Ctrl+Shift+Z` | Undo / Redo |
+| `Ctrl+Enter` | Accept the text being typed |
+| `Delete` | Delete the selected annotation |
+| `Esc` | Leave the current tool, then the selection |
 
 ## Download
 
@@ -47,6 +77,17 @@ Get the latest version from [Releases](https://github.com/bpstack/bp_pdf/release
 The Windows installer is not signed, so SmartScreen may warn you: choose
 **More info**, then **Run anyway**.
 
+### Release history
+
+| Version | Highlights |
+|---|---|
+| [1.2.1](https://github.com/bpstack/bp_pdf/releases/tag/v1.2.1) | Fixes: blank page on *Open with*, saving, recent documents, Android in landscape |
+| [1.2.0](https://github.com/bpstack/bp_pdf/releases/tag/v1.2.0) | Pictures and signatures, *Open with*, faster saving and printing |
+| [1.1.0](https://github.com/bpstack/bp_pdf/releases/tag/v1.1.0) | Save, Save as, print, recent documents, Windows and Debian installers |
+| [1.0.0](https://github.com/bpstack/bp_pdf/releases/tag/v1.0.0) | First public release: text, cover, highlight, drawing, undo and redo |
+
+Full details in the [changelog](CHANGELOG.md).
+
 ## Tech stack
 
 | Layer | Technology |
@@ -59,14 +100,14 @@ The Windows installer is not signed, so SmartScreen may warn you: choose
 | File picking | file_selector (official Flutter plugin) |
 | Fonts embedded in export | Roboto, Open Sans, Lato, Merriweather, Source Code Pro (OFL / Apache-2.0) |
 
-Architecture: Clean Architecture feature-first in three layers (`domain` / `data` / `presentation`). The domain layer has zero Flutter or third-party imports.
+Architecture: Clean Architecture feature-first in three layers (`domain` / `data` / `presentation`). The domain layer does not import Flutter; its only external package is `freezed_annotation`.
 
 ## Platforms
 
 | Platform | Status |
 |---|---|
 | Windows | ✅ **Stable** — built and tested |
-| Android | ✅ **Stable** — built and tested on device (incl. saving projects opened via the Android file picker / SAF) |
+| Android | ✅ **Stable** — built and tested on device (incl. reopening from Recents a PDF opened with the Android file picker / SAF) |
 | Linux | ✅ **Stable** — built and tested on Ubuntu (GTK window, pdfrx/pdfium rendering, full open → annotate → save → reopen flow) |
 | iOS / macOS / Web | Out of scope |
 
@@ -123,6 +164,15 @@ flutter build linux --release
 ```bash
 dart run build_runner build
 ```
+
+### Before sending a change
+
+```bash
+dart run tool/verify.dart
+```
+
+It runs what CI runs: locked dependencies, up-to-date generated code, analysis,
+tests and a release build for your system (Windows or Linux).
 
 ## Design principles
 
