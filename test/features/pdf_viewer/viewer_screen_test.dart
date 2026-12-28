@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bp_pdf/core/result/result.dart';
 import 'package:bp_pdf/features/annotation/domain/entities/annotation.dart';
 import 'package:bp_pdf/features/annotation/domain/entities/page_rect.dart';
@@ -321,6 +323,51 @@ void main() {
     expect((saved!.single as TextAnnotation).fontSize, 20);
     expect((c.read(annotationsProvider).single as TextAnnotation).fontSize, 20);
   }, variant: windows);
+
+  // On Linux the system dialog gets the key release, so Flutter still counts the
+  // key as held and reports the next press as a repeat.
+  testWidgets('Ctrl+S works again after a dialog took the key release',
+      (tester) async {
+    var asked = 0;
+    await pumpScreen(tester, const Size(1280, 720), overrides: [
+      savePathPickerProvider.overrideWithValue((_) async {
+        asked++;
+        return null;
+      }),
+    ]);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyS);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(asked, 1);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyS);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyS);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(asked, 2);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('holding Ctrl+S asks for the name only once', (tester) async {
+    var asked = 0;
+    final dialog = Completer<String?>();
+    await pumpScreen(tester, const Size(1280, 720), overrides: [
+      savePathPickerProvider.overrideWithValue((_) {
+        asked++;
+        return dialog.future;
+      }),
+    ]);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.keyS);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyS);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyS);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyS);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    dialog.complete(null);
+    await tester.pump();
+    expect(asked, 1);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
   testWidgets('the thumbnails follow the current page', (tester) async {
     final c = await pumpScreen(tester, const Size(1280, 720));

@@ -99,7 +99,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   /// Ctrl+Mayús+Z) / Supr / Esc.
   /// Handled globally because clicking an annotation gives focus to nothing, so focus-based shortcuts would not fire.
   bool _onKey(KeyEvent event) {
-    if (event is! KeyDownEvent || !mounted) return false;
+    if (event is KeyUpEvent || !mounted) return false;
     if (ModalRoute.of(context)?.isCurrent != true) return false;
     final ctrl = HardwareKeyboard.instance.isControlPressed;
     if (ctrl && event.logicalKey == LogicalKeyboardKey.keyO) {
@@ -119,6 +119,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
       _print();
       return true;
     }
+    // The shortcuts above open system dialogs. On Linux those get the key
+    // release, so the next press arrives as a repeat and has to count.
+    // Holding the key is harmless: each action ignores calls while it runs.
+    if (event is! KeyDownEvent) return false;
     // Leave text fields (zoom, font size) their own editing keys.
     final focused = FocusManager.instance.primaryFocus?.context;
     if (focused?.findAncestorStateOfType<EditableTextState>() != null) return false;
