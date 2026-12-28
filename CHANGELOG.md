@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
+
+### New
+
+- **Open with**: on Windows (with the installer) and Linux (with the `.deb`), open
+  a PDF in BP PDF straight from the file manager.
 
 ### Easier to use
 

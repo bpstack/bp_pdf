@@ -18,9 +18,6 @@ conocidos a fecha de hoy.
 
 ## Trabajo futuro
 
-- **Enlaces de descarga:** enlazar el último Release (Windows, Android y
-  Linux) desde el README, junto con las capturas.
-
 - **Más cobertura de tests:** `test/app/`, `test/core/` y `test/services/` ya
   tienen tests unitarios (Result, FontRegistry, AppTheme). Añadir tests de
   integración y de widgets para las features principales a medida que el

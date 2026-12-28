@@ -89,7 +89,7 @@ Consecuencia directa (vinculante para la Sección 2):
 - Editar el **texto original** del PDF (solo se cubre y anota encima).
 - **Reordenar, borrar, rotar o añadir** páginas.
 - Fusionar/dividir PDFs.
-- Cualquier funcionalidad de la lista "Funciones futuras" (solo interfaces).
+- Cualquier funcionalidad de la lista "Funciones futuras" (solo listadas).
 - Multi-idioma, multi-documento, multi-ventana.
 
 ---
@@ -260,19 +260,10 @@ bp_pdf/
 │  │        ├─ providers/        # estado de proyectos
 │  │        └─ screens/          # lista/gestión de proyectos
 │  │
-│  ├─ services/                  # infraestructura compartida entre features
-│  │  ├─ file_service/           # abrir/guardar/picker (abstracción + impl)
-│  │  ├─ storage_service/        # rutas locales, persistir "proyectos" (JSON)
-│  │  └─ font_registry/          # catálogo de fuentes TTF embebibles
-│  │
-│  └─ features_future/           # ⚠️ solo INTERFACES preparadas, sin implementar
-│     ├─ signature/              # firma manuscrita
-│     ├─ stamps/                 # sellos
-│     ├─ search/                 # búsqueda de texto
-│     ├─ notes/                  # comentarios / notas adhesivas
-│     ├─ ocr/                    # OCR local
-│     ├─ encryption/             # cifrado / contraseña
-│     └─ reading_mode/           # modo lectura
+│  └─ services/                  # infraestructura compartida entre features
+│     ├─ file_service/           # abrir/guardar/picker (abstracción + impl)
+│     ├─ storage_service/        # rutas locales, persistir "proyectos" (JSON)
+│     └─ font_registry/          # catálogo de fuentes TTF embebibles
 │
 ├─ assets/
 │  └─ fonts/                     # TTF curados que se embeben al exportar
@@ -295,7 +286,6 @@ bp_pdf/
 | `features/*/data` | Implementa contratos con libs reales | Reemplazable |
 | `features/*/presentation` | UI + providers Riverpod | Consume domain, no data |
 | `services/` | Infra compartida (archivos, fuentes, storage) | Expone interfaces |
-| `features_future/` | Solo interfaces/stubs preparados | **No implementar aún** |
 
 ### 3.4 Cómo encajan SOLID
 
@@ -315,8 +305,6 @@ bp_pdf/
   domain/data/presentation; reutilizan `PdfRepository`.
 - **Cifrado / contraseña** → se inserta como paso en el pipeline de export y en
   la apertura (decorador sobre `PdfRepository` / `PdfExporter`).
-- Carpeta `features_future/` deja los huecos visibles para que nadie improvise
-  la ubicación.
 
 ---
 
@@ -336,14 +324,12 @@ bp_pdf/
 | `pdf` | **3.12.0** | **Generar** el PDF de salida (export Opción A). Dibuja imágenes/texto/formas. | Apache-2.0 |
 | `printing` | **5.14.3** | Compañero de `pdf`: rasterizar páginas y diálogo de impresión/compartir. | Apache-2.0 |
 | `flutter_riverpod` | **3.3.1** | Gestión de estado. ⚠️ **Major 3.x** (ver 4.5). | MIT |
-| `riverpod_annotation` | **4.0.2** | Anotaciones para generar providers (code-gen). *Opcional.* Empareja con Riverpod 3. | MIT |
 | `file_selector` | **1.1.0** | Abrir y elegir destino de guardado. **Oficial (flutter.dev)**, Android+Windows+Linux. | BSD-3 |
 | `path_provider` | **2.1.5** | Directorios estándar de la app. Oficial. | BSD-3 |
 | `path` | ^1.9 | Manipular rutas de forma portable. Oficial. | BSD-3 |
 | `freezed_annotation` | **3.1.0** | Anotaciones para clases inmutables/`sealed`. Empareja con freezed 3. **Usado desde Fase 2.** | MIT |
 | `json_annotation` | **4.12.0** | Anotaciones para (de)serializar anotaciones a JSON. **Usado desde Fase 2.** | BSD-3 |
 | `uuid` | **4.5.3** | IDs únicos por anotación. **Usado desde Fase 2.** | MIT |
-| `flutter_colorpicker` | **1.1.0** | Selector de color. *UI, sustituible.* | MIT |
 
 #### Fuentes TTF del set curado (Fase 2)
 
@@ -362,11 +348,9 @@ bp_pdf/
 
 | Paquete | Última estable (2026-06-03) | Para qué | Licencia |
 |---------|------|----------|----------|
-| `build_runner` | **2.15.0** | Ejecuta la generación de código (freezed/json/riverpod). | BSD-3 |
+| `build_runner` | **2.15.0** | Ejecuta la generación de código (freezed/json). | BSD-3 |
 | `freezed` | **3.2.5** | Genera clases inmutables/`sealed`. ⚠️ **Major 3.x** (ver 4.5). | MIT |
 | `json_serializable` | **6.14.0** | Genera (de)serialización JSON. | BSD-3 |
-| `riverpod_generator` | **4.0.3** | Genera providers. *Si se usa code-gen.* Empareja con Riverpod 3. | MIT |
-| `custom_lint` + `riverpod_lint` | última | Reglas de lint de Riverpod. *Opcional.* | MIT |
 | `flutter_lints` | **6.0.0** | Reglas de análisis estático recomendadas. Oficial. | BSD-3 |
 
 ### 4.3 Justificación de las decisiones de paquete
@@ -383,9 +367,6 @@ bp_pdf/
 - **`pdf` + `printing` juntos:** `printing` aporta el rasterizado de páginas
   (Opción A) y los diálogos del SO; `pdf` construye el documento final. Misma
   familia de autor, encajan sin fricción.
-- **Code-gen (riverpod_generator) es opcional:** se puede empezar con Riverpod
-  "a mano" en Fase 0-1 y adoptar code-gen cuando el número de providers crezca.
-  No bloquea nada.
 
 ### 4.4 Sin dependencias para…
 
@@ -419,8 +400,8 @@ Verificado contra la documentación de pub.dev (2026-06-03):
 **Riverpod 3.x — MAJOR (cambios de API vs 2.x)**
 - ⚠️ **Trampa para el modelo ejecutor:** la mayoría de tutoriales/respuestas de
   internet son de **Riverpod 2.x** y NO aplican igual. Seguir **solo la doc
-  oficial de Riverpod 3.x**. `riverpod_annotation` 4.x / `riverpod_generator` 4.x
-  son los que emparejan con `flutter_riverpod` 3.x (ojo al desfase de números).
+  oficial de Riverpod 3.x**.
+  Los providers se escriben a mano: sin `riverpod_annotation` ni generador.
 
 **freezed 3.x — MAJOR (cambio de sintaxis vs 2.x)**
 - En freezed 3 las clases deben declararse **`sealed`** o **`abstract`** (ya no
@@ -548,9 +529,10 @@ Verificado contra la documentación de pub.dev (2026-06-03):
       y destruye la librería tras cada trabajo. Android y Linux usan `printing`
 - [x] Una sola herramienta «Mover» para desplazar, hacer zoom y seleccionar
 - [x] Zoom 100 % = tamaño real (96 ppp en escritorio, 160 en Android)
+- [x] «Abrir con» desde el explorador en Windows y Linux
 - [x] Export fiel a pantalla: opacidad, orden de capas y ajuste de línea del texto
 
-### Funciones futuras (NO implementar — solo dejar interfaces preparadas)
+### Funciones futuras (NO implementar)
 - [ ] Firma manuscrita
 - [ ] Sellos personalizados
 - [ ] Búsqueda de texto dentro del PDF
@@ -658,4 +640,4 @@ Verificado contra la documentación de pub.dev (2026-06-03):
 | Build Android / Windows / Linux | 6 |
 | Rendimiento PDFs grandes | 6 |
 | Interfaz limpia, responsive, tema claro/oscuro | 0 (base) + 6 (pulido) |
-| Firma, sellos, búsqueda, notas, OCR, cifrado, modo lectura | Futuras (interfaces en Fase 0) |
+| Firma, sellos, búsqueda, notas, OCR, cifrado, modo lectura | Futuras |

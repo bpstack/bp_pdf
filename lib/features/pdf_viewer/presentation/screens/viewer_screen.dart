@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 import '../../../../core/errors/user_message.dart';
+import '../../../../core/result/result.dart';
 import '../../../annotation/presentation/providers/annotation_providers.dart';
 import '../../../annotation/presentation/widgets/properties_panel.dart';
 import '../../../annotation/presentation/widgets/tool_panel.dart';
@@ -46,6 +47,13 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     super.initState();
     _lifecycle = AppLifecycleListener(onExitRequested: _onExitRequested);
     HardwareKeyboard.instance.addHandler(_onKey);
+    final launchFile = ref.read(launchFileProvider);
+    if (launchFile != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _open(() => ref.read(pdfRepositoryProvider).openPdfFromPath(launchFile));
+      });
+    }
     _window.setMethodCallHandler((call) async {
       if (call.method == 'closeRequested' && await _confirmExit()) {
         await _window.invokeMethod<void>('close');
@@ -213,14 +221,15 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     );
   }
 
-  Future<void> _openPdf() async {
+  Future<void> _openPdf() => _open(ref.read(openPdfFromPickerProvider).call);
+
+  Future<void> _open(Future<Result<PdfSession>> Function() opener) async {
     // An export in progress still reads the open document.
     if (_opening || ref.read(exportProvider).isLoading) return;
     setState(() => _opening = true);
     try {
       if (!await confirmUnsavedChanges(context, ref)) return;
-      final useCase = ref.read(openPdfFromPickerProvider);
-      final result = await useCase();
+      final result = await opener();
       if (!mounted) return;
       // A PDF saved from here opens with its annotations still editable.
       final path = result.valueOrNull?.sourcePath;

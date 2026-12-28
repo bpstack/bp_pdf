@@ -24,6 +24,7 @@ OutputBaseFilename=bp_pdf-v{#AppVersion}-windows-x64-setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+ChangesAssociations=yes
 
 [Languages]
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
@@ -38,6 +39,14 @@ Type: filesandordirs; Name: "{app}\data"
 
 [Files]
 Source: "..\..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+
+[Registry]
+; Offers the app in "Open with" for PDFs, without becoming the default.
+Root: HKA; Subkey: "Software\Classes\bpstack.bp_pdf"; ValueType: string; ValueData: "PDF"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\bpstack.bp_pdf\Application"; ValueType: string; ValueName: "ApplicationName"; ValueData: "BP PDF"
+Root: HKA; Subkey: "Software\Classes\bpstack.bp_pdf\DefaultIcon"; ValueType: string; ValueData: "{app}\bp_pdf.exe,0"
+Root: HKA; Subkey: "Software\Classes\bpstack.bp_pdf\shell\open\command"; ValueType: string; ValueData: """{app}\bp_pdf.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: string; ValueName: "bpstack.bp_pdf"; ValueData: ""; Flags: uninsdeletevalue
 
 [Icons]
 Name: "{autoprograms}\BP PDF"; Filename: "{app}\bp_pdf.exe"

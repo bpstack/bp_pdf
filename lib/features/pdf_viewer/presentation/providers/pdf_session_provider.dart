@@ -25,6 +25,9 @@ final fileServiceProvider = Provider<FileService>((ref) {
   return const FileServiceImpl();
 });
 
+/// PDF the app was started with ("Open with"), or `null`. Set in `main`.
+final launchFileProvider = Provider<String?>((_) => null);
+
 /// Use case: open a PDF via the system file picker.
 final openPdfFromPickerProvider = Provider<OpenPdfFromPicker>((ref) {
   return OpenPdfFromPicker(

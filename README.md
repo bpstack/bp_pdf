@@ -20,7 +20,7 @@ Annotating a document — text, highlight and freehand drawing layered on top, o
 
 ## What it does
 
-- **Open PDFs** from your file system and navigate them with zoom and a thumbnail sidebar
+- **Open PDFs** from the app or with *Open with* in your file manager, and navigate them with zoom and a thumbnail sidebar
 - **Add text** on top of any page — pick font family, size, and color; move or delete annotations freely
 - **Whiteout ("tipp-ex")** — cover original content with an opaque rectangle, then write over it
 - **Freehand drawing** — sketch directly on the page
@@ -31,6 +31,20 @@ Annotating a document — text, highlight and freehand drawing layered on top, o
 - **Recent documents** — pick up any saved document with its annotations still editable
 - **Unsaved changes warning** when closing or opening another document
 - **Light and dark theme**, responsive layout (desktop sidebar panel / mobile bottom sheet)
+
+## Download
+
+Get the latest version from [Releases](https://github.com/bpstack/bp_pdf/releases/latest):
+
+| System | File |
+|---|---|
+| Windows | `…-windows-x64-setup.exe` (installer) or `…-windows-x64.zip` (portable) |
+| Ubuntu / Debian | `…-linux-amd64.deb` |
+| Other Linux | `…-linux-x64.tar.gz` |
+| Android | `…-android.apk` |
+
+The Windows installer is not signed, so SmartScreen may warn you: choose
+**More info**, then **Run anyway**.
 
 ## Tech stack
 

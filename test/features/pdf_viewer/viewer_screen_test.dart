@@ -1,8 +1,11 @@
+import 'package:bp_pdf/core/result/result.dart';
 import 'package:bp_pdf/features/annotation/domain/entities/annotation.dart';
 import 'package:bp_pdf/features/annotation/domain/entities/page_rect.dart';
 import 'package:bp_pdf/features/annotation/presentation/providers/annotation_providers.dart';
 import 'package:bp_pdf/features/export/presentation/providers/export_providers.dart';
+import 'package:bp_pdf/features/pdf_viewer/domain/entities/pdf_failure.dart';
 import 'package:bp_pdf/features/pdf_viewer/domain/entities/pdf_session.dart';
+import 'package:bp_pdf/features/pdf_viewer/domain/repositories/pdf_repository.dart';
 import 'package:bp_pdf/features/pdf_viewer/presentation/providers/pdf_session_provider.dart';
 import 'package:bp_pdf/features/pdf_viewer/presentation/providers/viewer_controller_provider.dart';
 import 'package:bp_pdf/features/pdf_viewer/presentation/providers/viewer_state_providers.dart';
@@ -52,6 +55,18 @@ class _Recents extends Fake implements ListProjects {
             projectJsonPath: '',
           ),
       ];
+}
+
+/// Notes what it is asked to open and refuses it.
+class _Repository extends Fake implements PdfRepository {
+  final opened = <String>[];
+
+  @override
+  Future<Result<PdfSession>> openPdfFromPath(String path,
+      {String? displayName, String? projectId}) async {
+    opened.add(path);
+    return const Failure(PdfInvalidFile('no es un PDF'));
+  }
 }
 
 void main() {
@@ -353,4 +368,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
   });
+
+  testWidgets('a file passed by "Open with" is opened on start',
+      (tester) async {
+    final repo = _Repository();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        listProjectsUseCaseProvider.overrideWithValue(_Recents(0)),
+        launchFileProvider.overrideWithValue(r'C:\docs\informe.pdf'),
+        pdfRepositoryProvider.overrideWithValue(repo),
+      ],
+      child: const MaterialApp(home: ViewerScreen()),
+    ));
+    await settle(tester);
+    expect(repo.opened, [r'C:\docs\informe.pdf']);
+    expect(find.textContaining('no es un PDF'), findsOneWidget);
+  }, variant: windows);
 }
