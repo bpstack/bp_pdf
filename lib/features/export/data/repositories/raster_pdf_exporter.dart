@@ -1,10 +1,14 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart' show TextPainter, TextSpan;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart' as pdflib;
+// Not exported by `pdf.dart`; needed by [_PageImage].
+// ignore: implementation_imports
+import 'package:pdf/src/priv.dart' show PdfNum;
 import 'package:pdf/widgets.dart' as pw;
 // Hide PdfPoint to avoid collision with pdf package's PdfPoint (pdflib.PdfPoint).
 // PdfDocument from this import is pdfrx's; pdflib.PdfDocument is the output PDF.
@@ -34,8 +38,12 @@ class RasterPdfExporter implements PdfExporter {
   final List<Annotation> annotations;
 
   @override
-  Future<void> export({required int dpi, required String outputPath}) async {
-    final bytes = await buildBytes(dpi: dpi);
+  Future<void> export({
+    required int dpi,
+    required String outputPath,
+    ExportProgress? onProgress,
+  }) async {
+    final bytes = await buildBytes(dpi: dpi, onProgress: onProgress);
     // Write aside and rename: a failed save must not destroy the previous one.
     final tmp = File('$outputPath.tmp');
     try {
@@ -48,7 +56,10 @@ class RasterPdfExporter implements PdfExporter {
   }
 
   @override
-  Future<Uint8List> buildBytes({required int dpi}) async {
+  Future<Uint8List> buildBytes({
+    required int dpi,
+    ExportProgress? onProgress,
+  }) async {
     // Preload and embed all curated fonts
     final Map<String, pw.Font> fonts = {};
     for (final family in FontRegistry.curado) {
@@ -75,45 +86,59 @@ class RasterPdfExporter implements PdfExporter {
         throw StateError('No se pudo procesar la página $pageNum.');
       }
 
-      final ui.Image uiImage;
+      final _PageImage background;
       try {
-        uiImage = await pdfImage.createImage();
+        background =
+            await _compress(pdfImage.pixels, pdfImage.width, pdfImage.height);
       } finally {
         pdfImage.dispose();
       }
-      final bgImage = pw.MemoryImage(await _toPng(uiImage));
 
       final pageAnnotations =
           annotations.where((a) => a.pageNumber == pageNum).toList();
       final texts = <String, _TextLayout>{
         for (final a in pageAnnotations.whereType<TextAnnotation>())
-          a.id: await _layoutText(a, rasterScale),
+          a.id: await _layoutText(a, rasterScale, pageW),
       };
 
       pdfDoc.addPage(
         pw.Page(
           pageFormat: pdflib.PdfPageFormat(pageW, pageH),
           margin: pw.EdgeInsets.zero,
-          build: (context) => pw.Stack(
-            children: [
-              pw.Image(bgImage, width: pageW, height: pageH, fit: pw.BoxFit.fill),
-              pw.CustomPaint(
-                size: pdflib.PdfPoint(pageW, pageH),
-                painter: (canvas, _) {
-                  for (final a in pageAnnotations) {
-                    canvas.saveContext();
-                    _drawAnnotation(canvas, context, a, pageH, fonts, texts);
-                    canvas.restoreContext();
-                  }
-                },
-              ),
-            ],
+          build: (context) => pw.CustomPaint(
+            size: pdflib.PdfPoint(pageW, pageH),
+            painter: (canvas, _) {
+              canvas.drawImage(
+                  background.toPdf(context.document), 0, 0, pageW, pageH);
+              for (final a in pageAnnotations) {
+                canvas.saveContext();
+                _drawAnnotation(canvas, context, a, pageH, fonts, texts);
+                canvas.restoreContext();
+              }
+            },
           ),
         ),
       );
+      onProgress?.call(pageNum, document.pages.length);
     }
 
-    return pdfDoc.save();
+    return pdfDoc.save(enableEventLoopBalancing: true);
+  }
+
+  /// Turns BGRA pixels into a compressed RGB stream, off the UI thread: left to
+  /// the `pdf` package, it freezes the window and keeps every page uncompressed
+  /// in memory until the end. The page is opaque, so alpha is dropped.
+  static Future<_PageImage> _compress(Uint8List bgra, int width, int height) async {
+    final data = await Isolate.run(() {
+      final rgb = Uint8List(width * height * 3);
+      for (var i = 0, o = 0; o < rgb.length; i += 4, o += 3) {
+        rgb[o] = bgra[i + 2];
+        rgb[o + 1] = bgra[i + 1];
+        rgb[o + 2] = bgra[i];
+      }
+      return Uint8List.fromList(zlib.encode(rgb));
+    });
+    return _PageImage(width, height, data);
   }
 
   // ---------------------------------------------------------------------------
@@ -184,7 +209,8 @@ class RasterPdfExporter implements PdfExporter {
 
   /// Lays the text out with Flutter's own engine so that line breaks and
   /// baselines match the overlay.
-  Future<_TextLayout> _layoutText(TextAnnotation a, double rasterScale) async {
+  Future<_TextLayout> _layoutText(
+      TextAnnotation a, double rasterScale, double pageWidth) async {
     final painter = TextPainter(
       text: TextSpan(
         text: a.text,
@@ -198,9 +224,13 @@ class RasterPdfExporter implements PdfExporter {
     );
     try {
       painter.layout(
-        maxWidth: a.rect.width > 0
-            ? (a.rect.width - 2 * kTextPaddingX).clamp(0.0, double.infinity)
-            : double.infinity,
+        maxWidth: (textMaxWidth(
+                  boxWidth: a.rect.width,
+                  x: a.rect.x,
+                  pageWidth: pageWidth,
+                ) -
+                2 * kTextPaddingX)
+            .clamp(0.0, double.infinity),
       );
 
       final family =
@@ -266,6 +296,26 @@ class RasterPdfExporter implements PdfExporter {
 
   static pdflib.PdfColor _pdfColor(int argb) =>
       pdflib.PdfColor.fromInt(argb | 0xFF000000);
+}
+
+/// A page's picture, already compressed as a PDF stream.
+class _PageImage {
+  const _PageImage(this.width, this.height, this.data);
+  final int width;
+  final int height;
+  final Uint8List data;
+
+  pdflib.PdfImage toPdf(pdflib.PdfDocument document) {
+    // `PdfImage` only takes raw pixels, so start from an empty one. Data that
+    // declares its filter is written as is.
+    final image = pdflib.PdfImage(document,
+        image: Uint8List(0), width: 0, height: 0, alpha: false);
+    image.params['/Width'] = PdfNum(width);
+    image.params['/Height'] = PdfNum(height);
+    image.params['/Filter'] = const pdflib.PdfName('/FlateDecode');
+    image.buf.putBytes(data);
+    return image;
+  }
 }
 
 class _TextLayout {

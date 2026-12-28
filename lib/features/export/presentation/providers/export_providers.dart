@@ -92,6 +92,9 @@ class ExportNotifier extends AsyncNotifier<void> {
   @override
   void build() {}
 
+  void _onProgress(int done, int total) =>
+      state = AsyncLoading(progress: done / total);
+
   /// Completes when no save or print is running.
   Future<void> whenIdle() async {
     while (_busy) {
@@ -131,14 +134,16 @@ class ExportNotifier extends AsyncNotifier<void> {
       final exporter = _exporterFor(annotations);
 
       if (outputPath == null) {
-        final bytes = await exporter.buildBytes(dpi: dpi);
+        final bytes =
+            await exporter.buildBytes(dpi: dpi, onProgress: _onProgress);
         final shared =
             await Printing.sharePdf(bytes: bytes, filename: fileName);
         if (shared) await _addToRecents();
         state = const AsyncData(null);
         if (!shared) return false;
       } else {
-        await ExportToNewPdf(exporter)(dpi: dpi, outputPath: outputPath);
+        await ExportToNewPdf(exporter)(
+            dpi: dpi, outputPath: outputPath, onProgress: _onProgress);
         ref
             .read(savedFileProvider.notifier)
             .set((path: outputPath, annotations: annotations));
@@ -162,7 +167,8 @@ class ExportNotifier extends AsyncNotifier<void> {
     state = const AsyncLoading();
     try {
       final annotations = ref.read(annotationStoreProvider).listAll();
-      final bytes = await _exporterFor(annotations).buildBytes(dpi: dpi);
+      final bytes = await _exporterFor(annotations)
+          .buildBytes(dpi: dpi, onProgress: _onProgress);
       final printed = await ref.read(pdfPrinterProvider).print(
             bytes: bytes,
             name: ref.read(pdfSessionProvider)?.sourceName ?? 'BP PDF',

@@ -10,14 +10,22 @@ class _CapturExporter implements PdfExporter {
   bool wasCalled = false;
 
   @override
-  Future<void> export({required int dpi, required String outputPath}) async {
+  Future<void> export({
+    required int dpi,
+    required String outputPath,
+    ExportProgress? onProgress,
+  }) async {
     wasCalled = true;
     capturedDpi = dpi;
     capturedPath = outputPath;
   }
 
   @override
-  Future<Uint8List> buildBytes({required int dpi}) async => Uint8List(0);
+  Future<Uint8List> buildBytes({
+    required int dpi,
+    ExportProgress? onProgress,
+  }) async =>
+      Uint8List(0);
 }
 
 void main() {
@@ -43,12 +51,19 @@ void main() {
 
 class _ThrowingExporter implements PdfExporter {
   @override
-  Future<void> export({required int dpi, required String outputPath}) {
+  Future<void> export({
+    required int dpi,
+    required String outputPath,
+    ExportProgress? onProgress,
+  }) {
     throw StateError('Export failed intentionally.');
   }
 
   @override
-  Future<Uint8List> buildBytes({required int dpi}) {
+  Future<Uint8List> buildBytes({
+    required int dpi,
+    ExportProgress? onProgress,
+  }) {
     throw StateError('Export failed intentionally.');
   }
 }

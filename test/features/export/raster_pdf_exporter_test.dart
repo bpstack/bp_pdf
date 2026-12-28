@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:bp_pdf/features/annotation/domain/entities/annotation.dart';
 import 'package:bp_pdf/features/annotation/domain/entities/page_rect.dart';
+import 'package:bp_pdf/features/annotation/domain/entities/pdf_point.dart';
 import 'package:bp_pdf/features/export/data/repositories/raster_pdf_exporter.dart';
 import 'package:bp_pdf/services/font_registry/font_registry.dart';
 import 'package:bp_pdf/services/pdf_opener/open_pdf_bytes.dart';
@@ -156,5 +157,60 @@ void main() {
       ),
     ]);
     expect(page.dark(40, 100, 60, 30), greaterThan(20));
+  });
+
+  test('the colours of the original page are kept', () async {
+    Future<PdfDocument> exported(
+        PdfDocument document, List<Annotation> annotations) async {
+      final bytes =
+          await RasterPdfExporter(document: document, annotations: annotations)
+              .buildBytes(dpi: 72);
+      return openPdfBytes(bytes, sourceName: 'colours');
+    }
+
+    // A page with a pure red square, exported again as the original.
+    final red = await exported(source, const [
+      Annotation.rect(
+        id: 'r',
+        pageNumber: 1,
+        rect: PageRect(x: 100, y: 100, width: 50, height: 50),
+        colorArgb: 0xFFFF0000,
+      ),
+    ]);
+    final again = await exported(red, const []);
+    expect((await _render(again)).at(125, 125), (255, 0, 0));
+    await again.dispose();
+    await red.dispose();
+  });
+
+  test('a text by the right edge wraps instead of being cut', () async {
+    final page = await export(const [
+      white,
+      Annotation.text(
+        id: 't',
+        pageNumber: 1,
+        rect: PageRect(x: 500, y: 100, width: 0, height: 0),
+        text: 'Texto que no cabe hasta el borde',
+        fontFamily: 'Roboto',
+        fontSize: 14,
+        colorArgb: 0xFF000000,
+      ),
+    ]);
+    expect(page.dark(500, 120, 112, 16), greaterThan(20), reason: 'line 2');
+  });
+
+  test('a dot is visible in the saved PDF', () async {
+    final page = await export(const [
+      white,
+      Annotation.stroke(
+        id: 's',
+        pageNumber: 1,
+        points: [PagePoint(x: 100, y: 100), PagePoint(x: 100.01, y: 100)],
+        rect: PageRect(x: 95, y: 95, width: 10, height: 10),
+        colorArgb: 0xFF000000,
+        strokeWidth: 10,
+      ),
+    ]);
+    expect(page.dark(94, 94, 12, 12), greaterThan(50));
   });
 }

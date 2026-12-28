@@ -1,5 +1,8 @@
 import 'dart:typed_data';
 
+/// Called after each finished page.
+typedef ExportProgress = void Function(int donePages, int totalPages);
+
 /// Contract for the PDF export engine.
 ///
 /// The domain layer defines only this interface; the data layer provides
@@ -10,8 +13,12 @@ abstract class PdfExporter {
   /// [export] for "save to file" flows (desktop).
   ///
   /// The original PDF is **never** modified — this always produces a new document.
-  Future<Uint8List> buildBytes({required int dpi});
+  Future<Uint8List> buildBytes({required int dpi, ExportProgress? onProgress});
 
   /// Convenience: [buildBytes] then write to [outputPath] (desktop "Guardar como").
-  Future<void> export({required int dpi, required String outputPath});
+  Future<void> export({
+    required int dpi,
+    required String outputPath,
+    ExportProgress? onProgress,
+  });
 }
