@@ -5,6 +5,9 @@ import 'package:bp_pdf/features/annotation/domain/entities/annotation.dart';
 import 'package:bp_pdf/features/annotation/domain/entities/page_rect.dart';
 import 'package:bp_pdf/features/annotation/presentation/providers/annotation_providers.dart';
 import 'package:bp_pdf/features/export/presentation/providers/export_providers.dart';
+import 'package:bp_pdf/features/pdf_viewer/data/datasources/pdfrx_data_source.dart';
+import 'package:bp_pdf/features/pdf_viewer/data/repositories/pdf_repository_impl.dart';
+import 'package:bp_pdf/features/pdf_viewer/domain/entities/pdf_failure.dart';
 import 'package:bp_pdf/features/pdf_viewer/presentation/providers/pdf_session_provider.dart';
 import 'package:bp_pdf/features/project/data/repositories/project_repository_impl.dart';
 import 'package:bp_pdf/features/project/presentation/providers/project_providers.dart';
@@ -13,6 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:pdfrx/pdfrx.dart';
 
 import '../../support/init_pdfium.dart';
 
@@ -23,6 +27,16 @@ Annotation _rect(String id) => Annotation.rect(
       colorArgb: 0xFF000000,
     );
 
+/// pdfrx reports a file it cannot read as a password problem.
+class _UnreadableSource extends Fake implements PdfrxDataSource {
+  @override
+  Future<PdfDocument> openFromPath(String path,
+      {PdfPasswordProvider? passwordProvider}) async {
+    await File(path).delete();
+    throw const PdfPasswordException('no password');
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory dir;
@@ -31,6 +45,7 @@ void main() {
   late List<String> asked;
   String? answer;
   String? documents;
+  var hasDocuments = true;
 
   setUpAll(initPdfium);
 
@@ -42,8 +57,11 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
             const MethodChannel('plugins.flutter.io/path_provider'),
-            (_) async => documents);
+            (call) async => call.method == 'getApplicationDocumentsDirectory'
+                ? (hasDocuments ? documents : null)
+                : documents);
     documents = p.join(dir.path, 'docs');
+    hasDocuments = true;
     await File('test/fixtures/sample.pdf').copy(original);
     asked = [];
     answer = p.join(dir.path, 'copia.pdf');
@@ -183,6 +201,44 @@ void main() {
     annotations().addLocal(_rect('a'));
     await c.read(projectsProvider.notifier).saveCurrentSession();
     expect((await c.read(projectsProvider.future)).single.id, 'viejo');
+  });
+
+  test('changes made while saving stay pending', () async {
+    annotations().addLocal(_rect('a'));
+    var edited = false;
+    c.listen(exportProvider, (_, s) {
+      if (edited || s.progress == null) return;
+      edited = true;
+      annotations().addLocal(_rect('b'));
+    });
+    await exporter().save(dpi: 72);
+    expect(edited, isTrue);
+    expect(c.read(hasUnsavedChangesProvider), isTrue);
+    expect(c.read(canSaveFileProvider), isTrue);
+
+    // The entry matches the PDF it goes with, which does not have the second.
+    final entry =
+        await c.read(projectsProvider.notifier).findBySavedPath(answer!);
+    await c.read(projectsProvider.notifier).openProject(entry!);
+    expect(c.read(annotationsProvider).map((a) => a.id), ['a']);
+  });
+
+  test('recents work on a Linux without a "Documents" folder', () async {
+    hasDocuments = false;
+    annotations().addLocal(_rect('a'));
+    await exporter().save(dpi: 72);
+    expect(exporter().addedToRecents, isTrue);
+    expect(await c.read(projectsProvider.future), hasLength(1));
+  });
+
+  test('a file that cannot be read is a failure, not an exception', () async {
+    final locked = await File(original).copy(p.join(dir.path, 'ocupado.pdf'));
+    final result = await PdfRepositoryImpl(_UnreadableSource())
+        .openPdfFromPath(locked.path);
+    result.when(
+      success: (_) => fail('expected failure'),
+      failure: (e) => expect(e, isA<PdfIoError>()),
+    );
   });
 
   test('cancelling the dialog saves nothing', () async {

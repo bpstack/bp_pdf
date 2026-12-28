@@ -42,6 +42,15 @@ class ProjectRepositoryImpl implements ProjectRepository {
   Future<Directory> get _documentsRoot async => Directory(p.join(
       (await getApplicationDocumentsDirectory()).path, 'bp_pdf', 'projects'));
 
+  /// [_documentsRoot], or `null` on a Linux without a "Documents" folder.
+  Future<Directory?> get _oldRoot async {
+    try {
+      return await _documentsRoot;
+    } on MissingPlatformDirectoryException {
+      return null;
+    }
+  }
+
   Future<Directory> get _root async => _copiesPdf
       ? await _documentsRoot
       : Directory(
@@ -51,7 +60,9 @@ class ProjectRepositoryImpl implements ProjectRepository {
   Future<Directory> _entryDir(String id) async {
     final current = Directory(p.join((await _root).path, id));
     if (current.existsSync()) return current;
-    final old = Directory(p.join((await _documentsRoot).path, id));
+    final oldRoot = await _oldRoot;
+    if (oldRoot == null) return current;
+    final old = Directory(p.join(oldRoot.path, id));
     return old.existsSync() ? old : current;
   }
 
@@ -73,7 +84,10 @@ class ProjectRepositoryImpl implements ProjectRepository {
     if (!copy.existsSync()) {
       if (pdfBytes != null) {
         await dir.create(recursive: true);
-        await copy.writeAsBytes(pdfBytes);
+        // Aside and rename: a half-written copy would pass for a good one.
+        final tmp = File('${copy.path}.tmp');
+        await tmp.writeAsBytes(pdfBytes, flush: true);
+        await tmp.rename(copy.path);
       } else if (pdfSourcePath != null && _copiesPdf) {
         await dir.create(recursive: true);
         await _copyPdf(pdfSourcePath, copy);
@@ -107,7 +121,7 @@ class ProjectRepositoryImpl implements ProjectRepository {
 
   @override
   Future<List<EditProject>> listProjects() async {
-    final roots = {(await _root).path, (await _documentsRoot).path};
+    final roots = {(await _root).path, ?(await _oldRoot)?.path};
     final projects = <EditProject>[];
     for (final root in roots.map(Directory.new)) {
       if (!root.existsSync()) continue;

@@ -110,14 +110,19 @@ class PdfRepositoryImpl implements PdfRepository {
     Future<Uint8List> Function() readBytes,
   ) async {
     if (e is PdfFailure) return e;
-    if (e is FileSystemException) return PdfIoError(e.message);
-    // pdfrx reports every failed open as a password problem, damaged files
-    // included, so check whether the file is encrypted at all.
-    if (e is PdfPasswordException &&
-        latin1.decode(await readBytes()).contains('/Encrypt')) {
-      return const PdfInvalidFile(
-        'El PDF está protegido con contraseña y no se puede abrir.',
-      );
+    if (e is FileSystemException) return const PdfIoError();
+    // pdfrx reports every failed open as a password problem, damaged and
+    // unreadable files included, so check whether it is encrypted at all.
+    if (e is PdfPasswordException) {
+      try {
+        if (latin1.decode(await readBytes()).contains('/Encrypt')) {
+          return const PdfInvalidFile(
+            'El PDF está protegido con contraseña y no se puede abrir.',
+          );
+        }
+      } on FileSystemException {
+        return const PdfIoError();
+      }
     }
     if (e is PdfException) {
       return const PdfInvalidFile('El archivo está dañado o no es un PDF válido.');

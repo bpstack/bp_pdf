@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +23,11 @@ class _StubFileService implements FileService {
 
   @override
   Future<Uint8List?> pickImage() async => null;
+}
+
+class _BrokenFileService extends Fake implements FileService {
+  @override
+  Future<PickedFile?> pickPdf() => throw const FileSystemException('denied');
 }
 
 class _FakeRepository implements PdfRepository {
@@ -80,6 +86,15 @@ void main() {
       expect(fileService.calls, 1);
       expect(repo.openedFromPath, isFalse);
       expect(repo.openedFromBytes, isFalse);
+    });
+
+    test('a file that cannot be read is a failure, not an exception', () async {
+      final result =
+          await OpenPdfFromPicker(_BrokenFileService(), _FakeRepository(null))();
+      result.when(
+        success: (_) => fail('expected failure'),
+        failure: (e) => expect(e, isA<PdfIoError>()),
+      );
     });
 
     test('delegates to openPdfFromPath when the file has a real path', () async {

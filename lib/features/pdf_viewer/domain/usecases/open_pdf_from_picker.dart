@@ -17,7 +17,12 @@ class OpenPdfFromPicker {
   final PdfRepository _repository;
 
   Future<Result<PdfSession>> call() async {
-    final PickedFile? picked = await _fileService.pickPdf();
+    final PickedFile? picked;
+    try {
+      picked = await _fileService.pickPdf();
+    } on Exception {
+      return const Failure(PdfIoError());
+    }
     if (picked == null) {
       return const Failure(PdfCancelledByUser());
     }

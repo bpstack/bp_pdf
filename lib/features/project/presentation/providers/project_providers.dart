@@ -35,6 +35,8 @@ final deleteProjectUseCaseProvider = Provider<DeleteProject>(
 // ---------------------------------------------------------------------------
 
 class ProjectsNotifier extends AsyncNotifier<List<EditProject>> {
+  bool _opening = false;
+
   @override
   Future<List<EditProject>> build() => ref.read(listProjectsUseCaseProvider)();
 
@@ -45,8 +47,12 @@ class ProjectsNotifier extends AsyncNotifier<List<EditProject>> {
 
   /// Save the current session as a new project (or overwrite if it was opened
   /// from one). Returns the saved project, or throws on failure.
-  /// [savedPath] is the annotated PDF just written, if any.
-  Future<EditProject> saveCurrentSession({String? savedPath}) async {
+  /// [savedPath] is the annotated PDF just written, if any, and [written] what
+  /// it contains: the annotations may have changed while it was being made.
+  Future<EditProject> saveCurrentSession({
+    String? savedPath,
+    AnnotationSnapshot? written,
+  }) async {
     final session = ref.read(pdfSessionProvider);
     if (session == null) throw StateError('No hay ningún documento abierto.');
 
@@ -62,21 +68,20 @@ class ProjectsNotifier extends AsyncNotifier<List<EditProject>> {
       );
     }
 
-    final store = ref.read(annotationStoreProvider);
-    final annotations = store.listAll();
-    final annotationsJson = store.toJson();
+    final snapshot =
+        written ?? ref.read(annotationsProvider.notifier).snapshot();
 
     final project = await ref.read(saveProjectUseCaseProvider).call(
           pdfSourcePath: sourcePath,
           pdfBytes: pdfBytes,
           pdfName: session.sourceName,
           pageCount: session.pageCount,
-          annotationsJson: annotationsJson,
+          annotationsJson: snapshot.json,
           existingProjectId: session.projectId,
           savedPath: savedPath,
         );
 
-    ref.read(savedAnnotationsProvider.notifier).set(annotations);
+    ref.read(savedAnnotationsProvider.notifier).set(snapshot.annotations);
 
     // Update session with projectId so subsequent saves overwrite.
     if (session.projectId == null) {
@@ -99,8 +104,20 @@ class ProjectsNotifier extends AsyncNotifier<List<EditProject>> {
         .firstOrNull;
   }
 
-  /// Restore a saved project: open PDF copy, load annotations, update state.
-  Future<void> openProject(EditProject project) async {
+  /// Restore a saved project: open its PDF, load annotations, update state.
+  /// Returns `false` if another one was already being opened.
+  Future<bool> openProject(EditProject project) async {
+    if (_opening) return false;
+    _opening = true;
+    try {
+      await _openProject(project);
+      return true;
+    } finally {
+      _opening = false;
+    }
+  }
+
+  Future<void> _openProject(EditProject project) async {
     if (!File(project.pdfPath).existsSync()) {
       throw StateError('No se encuentra ${project.pdfPath}. '
           'Puede que lo hayas movido o borrado.');

@@ -15,7 +15,9 @@ class PdfInvalidFile extends PdfFailure {
 }
 
 class PdfIoError extends PdfFailure {
-  const PdfIoError(super.message);
+  const PdfIoError()
+      : super('No se pudo leer el archivo. Comprueba que no esté abierto en '
+            'otro programa y que tienes permiso.');
 }
 
 class PdfPageOutOfRange extends PdfFailure {

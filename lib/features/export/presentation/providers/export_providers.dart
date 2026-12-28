@@ -78,11 +78,12 @@ class ExportNotifier extends AsyncNotifier<void> {
   bool _addedToRecents = true;
 
   /// The PDF is already out: a failure here must not report it as lost.
-  Future<void> _addToRecents({String? savedPath}) async {
+  Future<void> _addToRecents(AnnotationSnapshot written,
+      {String? savedPath}) async {
     try {
       await ref
           .read(projectsProvider.notifier)
-          .saveCurrentSession(savedPath: savedPath);
+          .saveCurrentSession(savedPath: savedPath, written: written);
       _addedToRecents = true;
     } catch (_) {
       _addedToRecents = false;
@@ -130,7 +131,8 @@ class ExportNotifier extends AsyncNotifier<void> {
       }
 
       state = const AsyncLoading();
-      final annotations = ref.read(annotationStoreProvider).listAll();
+      final written = ref.read(annotationsProvider.notifier).snapshot();
+      final annotations = written.annotations;
       final exporter = _exporterFor(annotations);
 
       if (outputPath == null) {
@@ -138,7 +140,7 @@ class ExportNotifier extends AsyncNotifier<void> {
             await exporter.buildBytes(dpi: dpi, onProgress: _onProgress);
         final shared =
             await Printing.sharePdf(bytes: bytes, filename: fileName);
-        if (shared) await _addToRecents();
+        if (shared) await _addToRecents(written);
         state = const AsyncData(null);
         if (!shared) return false;
       } else {
@@ -147,7 +149,7 @@ class ExportNotifier extends AsyncNotifier<void> {
         ref
             .read(savedFileProvider.notifier)
             .set((path: outputPath, annotations: annotations));
-        await _addToRecents(savedPath: outputPath);
+        await _addToRecents(written, savedPath: outputPath);
         state = const AsyncData(null);
       }
       // The work now exists outside the app, so closing no longer loses it.

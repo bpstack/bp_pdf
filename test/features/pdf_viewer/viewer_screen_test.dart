@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:bp_pdf/core/result/result.dart';
 import 'package:bp_pdf/features/annotation/domain/entities/annotation.dart';
@@ -57,6 +58,28 @@ class _Recents extends Fake implements ListProjects {
             projectJsonPath: '',
           ),
       ];
+}
+
+class _OneRecent extends Fake implements ListProjects {
+  _OneRecent(this.project);
+  final EditProject project;
+
+  @override
+  Future<List<EditProject>> call() async => [project];
+}
+
+/// Takes as long as [done] to open anything.
+class _SlowRepository extends Fake implements PdfRepository {
+  final done = Completer<void>();
+  int calls = 0;
+
+  @override
+  Future<Result<PdfSession>> openPdfFromPath(String path,
+      {String? displayName, String? projectId}) async {
+    calls++;
+    await done.future;
+    return const Success(_session);
+  }
 }
 
 /// Notes what it is asked to open and refuses it.
@@ -415,6 +438,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
   });
+
+  testWidgets('the zoom accepts a decimal comma', (tester) async {
+    final c = ProviderContainer();
+    addTearDown(c.dispose);
+    c.read(viewerControllerProvider.notifier).set(PdfViewerController());
+    c.read(currentZoomProvider.notifier).set(1);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: c,
+      child: const MaterialApp(home: Scaffold(body: ZoomControls())),
+    ));
+    await tester.enterText(find.byType(TextField), '87,5');
+    expect(find.text('87,5'), findsOneWidget);
+  });
+
+  testWidgets('tapping a recent twice opens it once and stays in the app',
+      (tester) async {
+    final dir = Directory.systemTemp.createTempSync('bp_pdf_recent');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final pdf = File('${dir.path}/a.pdf')..writeAsStringSync('');
+    final json = File('${dir.path}/project.json')
+      ..writeAsStringSync('{"annotations":[]}');
+    final repo = _SlowRepository();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        listProjectsUseCaseProvider.overrideWithValue(_OneRecent(EditProject(
+          id: '1',
+          name: 'a.pdf',
+          savedAt: DateTime(2026),
+          pageCount: 1,
+          pdfPath: pdf.path,
+          projectJsonPath: json.path,
+        ))),
+        pdfRepositoryProvider.overrideWithValue(repo),
+      ],
+      child: const MaterialApp(home: ViewerScreen()),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ver todos'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('a.pdf'));
+    await tester.pump();
+    await tester.tap(find.text('a.pdf'));
+    await tester.pump();
+    repo.done.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(ViewerScreen), findsOneWidget);
+    expect(repo.calls, 1);
+  }, variant: windows);
 
   testWidgets('a file passed by "Open with" is opened on start',
       (tester) async {

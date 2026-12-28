@@ -122,8 +122,7 @@ class _ZoomPercentFieldState extends ConsumerState<_ZoomPercentField> {
   void _submit(String raw) {
     final viewer = ref.read(viewerControllerProvider);
     if (viewer == null) return;
-    final digits = raw.replaceAll(RegExp(r'[^0-9.]'), '');
-    final value = double.tryParse(digits);
+    final value = double.tryParse(raw.replaceAll(',', '.'));
     if (value == null || value <= 0) {
       _syncToLive();
       return;
@@ -156,7 +155,7 @@ class _ZoomPercentFieldState extends ConsumerState<_ZoomPercentField> {
         enabled: ready,
         textAlign: TextAlign.center,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
         style: Theme.of(context).textTheme.bodySmall,
         decoration: const InputDecoration(
           isDense: true,

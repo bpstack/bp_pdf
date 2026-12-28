@@ -227,13 +227,19 @@ final selectedAnnotationProvider =
 // Main annotation list — reactive, with undo/redo
 // ---------------------------------------------------------------------------
 
+/// The annotations at a given moment, with their JSON for saving a project.
+typedef AnnotationSnapshot = ({List<Annotation> annotations, String json});
+
 /// Reactive list of all annotations in the open document.
 class AnnotationsNotifier extends Notifier<List<Annotation>> {
   @override
   List<Annotation> build() {
-    final store = ref.watch(annotationStoreProvider);
-    final sub = store;
-    return sub.listAll();
+    return ref.watch(annotationStoreProvider).listAll();
+  }
+
+  AnnotationSnapshot snapshot() {
+    final store = ref.read(annotationStoreProvider);
+    return (annotations: store.listAll(), json: store.toJson());
   }
 
   void _refresh() => state = ref.read(annotationStoreProvider).listAll();

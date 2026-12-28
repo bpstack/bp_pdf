@@ -21,7 +21,9 @@ Future<bool> openRecentDocument(
 Future<bool> restoreDocument(
     BuildContext context, WidgetRef ref, EditProject project) async {
   try {
-    await ref.read(projectsProvider.notifier).openProject(project);
+    if (!await ref.read(projectsProvider.notifier).openProject(project)) {
+      return false;
+    }
     // "Guardar" goes on updating the file it was saved to.
     final savedPath = project.savedPath;
     if (savedPath != null) {
