@@ -13,7 +13,8 @@
 ### Fixed
 
 - Android: a document in Recents could no longer be opened once the system
-  emptied the app's cache.
+  emptied the app's cache. Entries saved with 1.1.0 are rescued if their file
+  is still there.
 - Texts that went past the right edge of the page were cut in the saved PDF. Now
   they wrap, on screen too.
 - A box could be made larger than the page, and then its handle was out of reach.

@@ -76,9 +76,7 @@ class ProjectRepositoryImpl implements ProjectRepository {
         await copy.writeAsBytes(pdfBytes);
       } else if (pdfSourcePath != null && _copiesPdf) {
         await dir.create(recursive: true);
-        // Aside and rename: a half-written copy would pass for a good one.
-        final tmp = await File(pdfSourcePath).copy('${copy.path}.tmp');
-        await tmp.rename(copy.path);
+        await _copyPdf(pdfSourcePath, copy);
       } else if (pdfSourcePath != null) {
         sourcePath = p.absolute(pdfSourcePath);
       } else {
@@ -103,10 +101,7 @@ class ProjectRepositoryImpl implements ProjectRepository {
     };
 
     final jsonFile = File(p.join(dir.path, 'project.json'));
-    // Write aside and rename, so a crash mid-write cannot corrupt the project.
-    final tmp = File('${jsonFile.path}.tmp');
-    await tmp.writeAsString(jsonEncode(metadata), flush: true);
-    await tmp.rename(jsonFile.path);
+    await _writeJson(jsonFile, metadata);
     return _parse(dir, jsonFile);
   }
 
@@ -121,6 +116,7 @@ class ProjectRepositoryImpl implements ProjectRepository {
         final jsonFile = File(p.join(entry.path, 'project.json'));
         if (!jsonFile.existsSync()) continue;
         try {
+          if (_copiesPdf) await _rescuePdf(entry, jsonFile);
           projects.add(_parse(entry, jsonFile));
         } catch (_) {
           // Damaged, or in a cloud folder that is not syncing: nothing the
@@ -148,6 +144,38 @@ class ProjectRepositoryImpl implements ProjectRepository {
   }
 
   // ---------------------------------------------------------------------------
+
+  /// Write aside and rename, so a crash mid-write cannot corrupt the project.
+  static Future<void> _writeJson(File file, Map<String, dynamic> json) async {
+    final tmp = File('${file.path}.tmp');
+    await tmp.writeAsString(jsonEncode(json), flush: true);
+    await tmp.rename(file.path);
+  }
+
+  /// Aside and rename: a half-written copy would pass for a good one.
+  static Future<void> _copyPdf(String source, File target) async {
+    final tmp = await File(source).copy('${target.path}.tmp');
+    await tmp.rename(target.path);
+  }
+
+  /// v1.1.0 on Android only kept the path in the cache. While that file still
+  /// exists, brings it here. If it cannot, the entry stays as it was.
+  static Future<void> _rescuePdf(Directory dir, File jsonFile) async {
+    try {
+      final raw =
+          jsonDecode(await jsonFile.readAsString()) as Map<String, dynamic>;
+      final source = raw['sourcePath'] as String?;
+      if (source == null) return;
+      final copy = File(p.join(dir.path, 'document.pdf'));
+      if (!copy.existsSync()) {
+        if (!File(source).existsSync()) return;
+        await _copyPdf(source, copy);
+      }
+      await _writeJson(jsonFile, raw..remove('sourcePath'));
+    } on FileSystemException {
+      // No space left, for instance: tried again the next time.
+    }
+  }
 
   /// Identifies the exact file written, to notice later changes from outside.
   static Map<String, dynamic> _stamp(String path) {

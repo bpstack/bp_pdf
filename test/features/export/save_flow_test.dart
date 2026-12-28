@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:bp_pdf/features/annotation/domain/entities/annotation.dart';
@@ -279,5 +280,36 @@ void main() {
     await exporter().save(dpi: 72);
     expect(seen.last, 1);
     expect(c.read(exportProvider).isLoading, isFalse);
+  });
+
+  test('on Android, entries left in the cache by v1.1.0 are rescued', () async {
+    Future<File> entry(String id, String source) async {
+      final folder = Directory(p.join(documents!, 'bp_pdf', 'projects', id));
+      await folder.create(recursive: true);
+      return File(p.join(folder.path, 'project.json')).writeAsString(jsonEncode({
+        'schema': 1,
+        'id': id,
+        'name': '$id.pdf',
+        'savedAt': '2026-12-26T22:16:00.000Z',
+        'pageCount': 1,
+        'sourcePath': source,
+        'annotations': [_rect('a')],
+      }));
+    }
+
+    final cached = await File(original).copy(p.join(dir.path, 'cache.pdf'));
+    await entry('vivo', cached.path);
+    await entry('perdido', p.join(dir.path, 'ya_no_esta.pdf'));
+    final repo = ProjectRepositoryImpl(copiesPdf: true);
+    await repo.listProjects();
+    await cached.delete();
+
+    final list = {for (final e in await repo.listProjects()) e.id: e};
+    expect(list['vivo']!.isAvailable, isTrue);
+    expect(await File(list['vivo']!.pdfPath).readAsBytes(),
+        await File(original).readAsBytes());
+    expect(await File(list['vivo']!.projectJsonPath).readAsString(),
+        contains('"id":"a"'));
+    expect(list['perdido']!.isAvailable, isFalse);
   });
 }
