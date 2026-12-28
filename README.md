@@ -106,7 +106,7 @@ flutter build linux --release
 ### After editing domain entities
 
 ```bash
-dart run build_runner build --delete-conflicting-outputs
+dart run build_runner build
 ```
 
 ## Design principles

@@ -17,7 +17,7 @@ conocidos a fecha de hoy.
 
 ## Trabajo futuro
 
-- **Enlaces de descarga:** enlazar el Release `v1.0.0` (Windows, Android y
+- **Enlaces de descarga:** enlazar el último Release (Windows, Android y
   Linux) desde el README y desde el portfolio, junto con el repo y las capturas.
 
 - **Más cobertura de tests:** `test/app/`, `test/core/` y `test/services/` ya

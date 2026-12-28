@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Easier to use
+
+- Saving and printing are faster and show their progress. The window no longer
+  freezes meanwhile, and long documents need far less memory.
+- The thumbnails follow the page you are on.
+- A tap with the drawing tool leaves a dot.
+- `Ctrl+Enter` accepts a text, and `Ctrl+Shift+Z` redoes.
+
+### Fixed
+
+- Android: a document in Recents could no longer be opened once the system
+  emptied the app's cache.
+- Texts that went past the right edge of the page were cut in the saved PDF. Now
+  they wrap, on screen too.
+- A box could be made larger than the page, and then its handle was out of reach.
+- Clicking outside the text window threw away what you had typed.
+- `Ctrl+Shift+Z` undid instead of redoing.
+- `Ctrl+S` ignored a font size you were still typing.
+- Going to a page that does not exist did nothing; now it says so.
+
 ## 1.1.0
 
 ### New

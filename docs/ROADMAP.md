@@ -621,7 +621,7 @@ Verificado contra la documentación de pub.dev (2026-06-03):
 14. Coordenadas de anotación **siempre relativas a la página** (nunca píxeles de
     pantalla) — ver R5.
 15. Tras tocar entidades/modelos con anotaciones de code-gen, ejecuta
-    `dart run build_runner build --delete-conflicting-outputs`.
+    `dart run build_runner build`.
 16. **Tests mínimos por fase:** al menos los *usecases* del `domain` de la fase.
 17. **Idioma:** identificadores y código en **inglés**; textos visibles de la UI en
     **español**. Comentarios, los justos y útiles.
