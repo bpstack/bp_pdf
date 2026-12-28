@@ -28,11 +28,6 @@ class AnnotationStoreImpl implements AnnotationStore {
   List<Annotation> listAll() => List<Annotation>.unmodifiable(_items);
 
   @override
-  List<Annotation> listForPage(int pageNumber) {
-    return _items.where((a) => a.pageNumber == pageNumber).toList(growable: false);
-  }
-
-  @override
   Annotation? getById(String id) {
     for (final a in _items) {
       if (a.id == id) return a;

@@ -2,15 +2,10 @@ import '../entities/annotation.dart';
 
 /// In-memory annotation store contract.
 ///
-/// The presentation layer never implements or imports this — it goes
-/// through Riverpod providers that read from a [AnnotationStore] instance
-/// created in `data/`.
+/// Implemented in `data/` and reached through Riverpod providers.
 abstract class AnnotationStore {
   /// All annotations currently held, regardless of page.
   List<Annotation> listAll();
-
-  /// All annotations on the given page (1-based).
-  List<Annotation> listForPage(int pageNumber);
 
   /// Look up a single annotation by its UUID.
   Annotation? getById(String id);
@@ -20,7 +15,7 @@ abstract class AnnotationStore {
   bool add(Annotation annotation);
 
   /// Replace an existing annotation by id. Returns `false` if the id is
-  /// unknown. Equality is by id only; the rest of the payload can change.
+  /// unknown. Replacing it with an equal one is not an undo step.
   bool update(Annotation annotation);
 
   /// Remove an annotation by id. Returns `true` if something was removed.

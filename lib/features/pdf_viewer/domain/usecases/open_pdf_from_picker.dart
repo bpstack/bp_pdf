@@ -27,8 +27,8 @@ class OpenPdfFromPicker {
       return const Failure(PdfCancelledByUser());
     }
 
-    final String path = picked.path ?? '';
-    if (path.isNotEmpty) {
+    final path = picked.path;
+    if (path != null) {
       return _repository.openPdfFromPath(path, displayName: picked.displayName);
     }
     return _repository.openPdfFromBytes(picked.bytes!, displayName: picked.displayName);

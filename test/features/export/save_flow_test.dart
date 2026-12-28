@@ -30,8 +30,7 @@ Annotation _rect(String id) => Annotation.rect(
 /// pdfrx reports a file it cannot read as a password problem.
 class _UnreadableSource extends Fake implements PdfrxDataSource {
   @override
-  Future<PdfDocument> openFromPath(String path,
-      {PdfPasswordProvider? passwordProvider}) async {
+  Future<PdfDocument> openFromPath(String path) async {
     await File(path).delete();
     throw const PdfPasswordException('no password');
   }
@@ -297,7 +296,6 @@ void main() {
     final result =
         await c.read(pdfRepositoryProvider).openPdfFromPath(bad.path);
     expect(result.isFailure, isTrue);
-    expect(c.read(pdfRepositoryProvider).isOpen, isTrue);
     expect(await c.read(pdfRepositoryProvider).renderThumbnail(pageNumber: 1),
         isNotNull);
   });

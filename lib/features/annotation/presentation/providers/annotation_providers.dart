@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../services/font_registry/font_registry.dart';
 import '../../../../services/image_loader/image_loader.dart';
 import '../../data/repositories/annotation_store_impl.dart';
 import '../../domain/entities/annotation.dart';
@@ -81,32 +80,39 @@ class TextStyleNotifier extends Notifier<TextStyleSpec> {
 final textStyleProvider =
     NotifierProvider<TextStyleNotifier, TextStyleSpec>(TextStyleNotifier.new);
 
-/// Current style for newly-created rect ("tipp-ex") annotations.
-class RectStyleSpec {
-  const RectStyleSpec({required this.colorArgb, required this.opacity});
+/// Current style for newly-created boxes: cover ("tipp-ex") and highlight.
+class BoxStyleSpec {
+  const BoxStyleSpec({required this.colorArgb, required this.opacity});
 
   final int colorArgb;
   final double opacity;
 
-  RectStyleSpec copyWith({int? colorArgb, double? opacity}) => RectStyleSpec(
+  BoxStyleSpec copyWith({int? colorArgb, double? opacity}) => BoxStyleSpec(
         colorArgb: colorArgb ?? this.colorArgb,
         opacity: opacity ?? this.opacity,
       );
 }
 
-class RectStyleNotifier extends Notifier<RectStyleSpec> {
+class BoxStyleNotifier extends Notifier<BoxStyleSpec> {
+  BoxStyleNotifier(this._initial);
+  final BoxStyleSpec _initial;
+
   @override
-  RectStyleSpec build() => const RectStyleSpec(
-        colorArgb: 0xFFFFFFFF,
-        opacity: 1.0,
-      );
+  BoxStyleSpec build() => _initial;
 
   void setColor(int argb) => state = state.copyWith(colorArgb: argb);
   void setOpacity(double v) => state = state.copyWith(opacity: v);
 }
 
-final rectStyleProvider =
-    NotifierProvider<RectStyleNotifier, RectStyleSpec>(RectStyleNotifier.new);
+final rectStyleProvider = NotifierProvider<BoxStyleNotifier, BoxStyleSpec>(
+  () => BoxStyleNotifier(
+      const BoxStyleSpec(colorArgb: 0xFFFFFFFF, opacity: 1.0)),
+);
+
+final highlightStyleProvider = NotifierProvider<BoxStyleNotifier, BoxStyleSpec>(
+  () => BoxStyleNotifier(
+      const BoxStyleSpec(colorArgb: 0xFFFFFF00, opacity: 0.4)),
+);
 
 /// Current style for newly-created freehand stroke annotations.
 class StrokeStyleSpec {
@@ -134,33 +140,6 @@ class StrokeStyleNotifier extends Notifier<StrokeStyleSpec> {
 
 final strokeStyleProvider =
     NotifierProvider<StrokeStyleNotifier, StrokeStyleSpec>(StrokeStyleNotifier.new);
-
-/// Current style for newly-created highlight annotations.
-class HighlightStyleSpec {
-  const HighlightStyleSpec({required this.colorArgb, required this.opacity});
-
-  final int colorArgb;
-  final double opacity;
-
-  HighlightStyleSpec copyWith({int? colorArgb, double? opacity}) => HighlightStyleSpec(
-        colorArgb: colorArgb ?? this.colorArgb,
-        opacity: opacity ?? this.opacity,
-      );
-}
-
-class HighlightStyleNotifier extends Notifier<HighlightStyleSpec> {
-  @override
-  HighlightStyleSpec build() => const HighlightStyleSpec(
-        colorArgb: 0xFFFFFF00,
-        opacity: 0.4,
-      );
-
-  void setColor(int argb) => state = state.copyWith(colorArgb: argb);
-  void setOpacity(double v) => state = state.copyWith(opacity: v);
-}
-
-final highlightStyleProvider =
-    NotifierProvider<HighlightStyleNotifier, HighlightStyleSpec>(HighlightStyleNotifier.new);
 
 // ---------------------------------------------------------------------------
 // Tool selection
@@ -335,6 +314,3 @@ final undoRedoProvider = Provider<({bool canUndo, bool canRedo})>((ref) {
   final store = ref.read(annotationStoreProvider);
   return (canUndo: store.canUndo, canRedo: store.canRedo);
 });
-
-/// Font catalog exposed to the UI.
-final curadoFontsProvider = Provider<List<FontFamily>>((ref) => FontRegistry.curado);

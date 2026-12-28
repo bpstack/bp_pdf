@@ -3,10 +3,9 @@
 /// Holds identifying metadata (name, page count) and the resolved page
 /// metadata. The actual document bytes/lifecycle live in the data layer.
 ///
-/// [sourcePath] is the filesystem path used to open the document. It is
-/// `null` on Android SAF (bytes-only path) and when the PDF was opened from
-/// app-internal project storage. [projectId] is set when the session was
-/// restored from a saved project (enables overwrite on subsequent save).
+/// [sourcePath] is the filesystem path used to open the document, or `null`
+/// when it was opened from memory (Android SAF). [projectId] is set once the
+/// document is a saved project, so that saving again overwrites it.
 class PdfSession {
   const PdfSession({
     required this.sourceName,
@@ -26,10 +25,14 @@ class PdfSession {
   /// Project UUID if this session was opened from a saved project.
   final String? projectId;
 
-  PdfPageInfo pageAt(int oneBasedPageNumber) {
-    assert(oneBasedPageNumber >= 1 && oneBasedPageNumber <= pageCount);
-    return pages[oneBasedPageNumber - 1];
-  }
+  /// The same document, now saved as project [id].
+  PdfSession withProjectId(String id) => PdfSession(
+        sourceName: sourceName,
+        pageCount: pageCount,
+        pages: pages,
+        sourcePath: sourcePath,
+        projectId: id,
+      );
 }
 
 class PdfPageInfo {

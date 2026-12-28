@@ -15,7 +15,10 @@ import '../providers/viewer_state_providers.dart';
 /// editable: type a value and press Enter to jump to it. The "fit" button snaps
 /// to fit-to-page.
 class ZoomControls extends ConsumerWidget {
-  const ZoomControls({super.key});
+  const ZoomControls({super.key, this.showPercent = true});
+
+  /// Phones have no room for the percentage, and pinch to zoom anyway.
+  final bool showPercent;
 
   /// pdfrx zoom at which the page has its real size. pdfrx's own 1.0 draws one
   /// PDF point (1/72 inch) per logical pixel, but a logical pixel is 1/96 inch
@@ -59,9 +62,11 @@ class ZoomControls extends ConsumerWidget {
               ? null
               : () => zoomTo(controller, controller.currentZoom / step),
         ),
-        const SizedBox(width: 4),
-        const _ZoomPercentField(),
-        const SizedBox(width: 4),
+        if (showPercent) ...const [
+          SizedBox(width: 4),
+          _ZoomPercentField(),
+          SizedBox(width: 4),
+        ],
         IconButton(
           tooltip: 'Aumentar',
           icon: const Icon(Icons.zoom_in),

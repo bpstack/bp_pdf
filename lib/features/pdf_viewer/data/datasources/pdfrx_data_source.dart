@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -19,23 +18,16 @@ class PdfrxDataSource {
   Uint8List? _sourceBytes;
 
   PdfDocument? get document => _document;
-  bool get isOpen => _document != null;
 
   /// In-memory bytes of the current document, or `null` if it was opened from
   /// a path (read the file instead).
   Uint8List? get sourceBytes => _sourceBytes;
 
-  Future<PdfDocument> openFromPath(
-    String path, {
-    PdfPasswordProvider? passwordProvider,
-  }) async {
+  Future<PdfDocument> openFromPath(String path) async {
     // Open first, close after: if the new file is invalid the current document
     // must stay usable.
-    final doc = await PdfDocument.openFile(
-      path,
-      passwordProvider: passwordProvider,
-    );
-    await _close();
+    final doc = await PdfDocument.openFile(path);
+    await close();
     _document = doc;
     return doc;
   }
@@ -43,22 +35,15 @@ class PdfrxDataSource {
   Future<PdfDocument> openFromBytes(
     Uint8List bytes, {
     required String sourceName,
-    PdfPasswordProvider? passwordProvider,
   }) async {
-    final doc = await openPdfBytes(
-      bytes,
-      sourceName: sourceName,
-      passwordProvider: passwordProvider,
-    );
-    await _close();
+    final doc = await openPdfBytes(bytes, sourceName: sourceName);
+    await close();
     _document = doc;
     _sourceBytes = bytes;
     return doc;
   }
 
-  Future<void> close() => _close();
-
-  Future<void> _close() async {
+  Future<void> close() async {
     _sourceBytes = null;
     final doc = _document;
     if (doc != null) {

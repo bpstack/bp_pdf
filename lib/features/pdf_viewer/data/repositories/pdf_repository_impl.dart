@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:path/path.dart' as p;
 import 'package:pdfrx/pdfrx.dart';
 
 import '../../../../core/result/result.dart';
@@ -18,9 +19,6 @@ class PdfRepositoryImpl implements PdfRepository {
   PdfRepositoryImpl(this._dataSource);
 
   final PdfrxDataSource _dataSource;
-
-  @override
-  bool get isOpen => _dataSource.isOpen;
 
   @override
   Uint8List? get currentSourceBytes => _dataSource.sourceBytes;
@@ -41,7 +39,7 @@ class PdfRepositoryImpl implements PdfRepository {
       final doc = await _dataSource.openFromPath(path);
       return Success(_buildSession(
         doc,
-        displayName ?? _basename(path),
+        displayName ?? p.basename(path),
         sourcePath: path,
         projectId: projectId,
       ));
@@ -71,11 +69,6 @@ class PdfRepositoryImpl implements PdfRepository {
     required int pageNumber,
     int maxPixelSize = 120,
   }) {
-    final doc = _dataSource.document;
-    if (doc == null) return Future.value(null);
-    if (pageNumber < 1 || pageNumber > doc.pages.length) {
-      return Future.value(null);
-    }
     return _dataSource.renderPagePng(
       pageNumber: pageNumber,
       maxPixelSize: maxPixelSize,
@@ -88,18 +81,17 @@ class PdfRepositoryImpl implements PdfRepository {
     String? sourcePath,
     String? projectId,
   }) {
-    final pages = <PdfPageInfo>[];
-    for (final p in doc.pages) {
-      pages.add(PdfPageInfo(
-        pageNumber: p.pageNumber,
-        widthPoints: p.width,
-        heightPoints: p.height,
-      ));
-    }
     return PdfSession(
       sourceName: sourceName,
       pageCount: doc.pages.length,
-      pages: pages,
+      pages: [
+        for (final page in doc.pages)
+          PdfPageInfo(
+            pageNumber: page.pageNumber,
+            widthPoints: page.width,
+            heightPoints: page.height,
+          ),
+      ],
       sourcePath: sourcePath,
       projectId: projectId,
     );
@@ -128,10 +120,5 @@ class PdfRepositoryImpl implements PdfRepository {
       return const PdfInvalidFile('El archivo está dañado o no es un PDF válido.');
     }
     return PdfInvalidFile(e.toString());
-  }
-
-  String _basename(String path) {
-    final i = path.lastIndexOf(RegExp(r'[/\\]'));
-    return i >= 0 ? path.substring(i + 1) : path;
   }
 }

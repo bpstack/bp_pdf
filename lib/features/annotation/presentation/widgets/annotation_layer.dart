@@ -1,13 +1,13 @@
 import 'dart:convert' show base64Decode;
 import 'dart:math' show min, max;
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdfrx/pdfrx.dart';
 
+import '../../../../core/utils/platform.dart';
 import '../../../../services/font_registry/annotation_text_style.dart';
 import '../../../../services/image_loader/remove_background.dart';
 import '../../domain/entities/annotation.dart';
@@ -16,9 +16,7 @@ import '../../domain/entities/pdf_point.dart';
 import '../painters/stroke_painter.dart';
 import '../providers/annotation_providers.dart';
 
-bool get isTouchPlatform =>
-    defaultTargetPlatform == TargetPlatform.android ||
-    defaultTargetPlatform == TargetPlatform.iOS;
+String _newId() => 'a-${DateTime.now().microsecondsSinceEpoch}';
 
 /// Per-page overlay widget. Returned by [PdfViewerParams.pageOverlaysBuilder]
 /// for every visible page; renders all annotations of that page on top of
@@ -72,27 +70,32 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
     return rb?.hasSize == true ? rb!.size : null;
   }
 
-  void _onResizeStart(String id, double scale) {
-    final a = ref.read(annotationsProvider).where((a) => a.id == id).firstOrNull;
-    if (a == null) return;
-    final rendered = _renderedSize(id);
+  /// Size of [a] in PDF points: its box or, for a text that has none, what it
+  /// takes on screen (a guess until it is laid out for the first time).
+  Size _sizeOf(Annotation a, double scale) {
+    final rendered = _renderedSize(a.id) ?? const Size(80, 20);
+    return Size(
+      a.rect.width > 0 ? a.rect.width : rendered.width / scale,
+      a.rect.height > 0 ? a.rect.height : rendered.height / scale,
+    );
+  }
+
+  Annotation? _find(String id) =>
+      ref.read(annotationsProvider).where((a) => a.id == id).firstOrNull;
+
+  void _onResizeStart(Annotation a, double scale) {
     // Capture the base dimensions BEFORE any delta is applied.
-    final baseW = a.rect.width > 0
-        ? a.rect.width
-        : (rendered != null ? rendered.width / scale : 80.0);
-    final baseH = a.rect.height > 0
-        ? a.rect.height
-        : (rendered != null ? rendered.height / scale : 20.0);
+    final base = _sizeOf(a, scale);
     setState(() {
-      _resizingId = id;
+      _resizingId = a.id;
       _resizeDx = 0;
       _resizeDy = 0;
-      _resizeBaseW = baseW;
-      _resizeBaseH = baseH;
+      _resizeBaseW = base.width;
+      _resizeBaseH = base.height;
     });
   }
 
-  void _onResizeUpdate(String id, double dx, double dy) {
+  void _onResizeUpdate(double dx, double dy) {
     setState(() { _resizeDx += dx; _resizeDy += dy; });
   }
 
@@ -106,18 +109,16 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
   }
 
   void _onMoveEnd(String id, double scale) {
-    final a = ref.read(annotationsProvider).where((a) => a.id == id).firstOrNull;
+    final a = _find(id);
     if (a != null && (_moveDx != 0 || _moveDy != 0)) {
       // Keep it on the page: outside, it could no longer be grabbed and would
       // be missing from the export.
-      final rendered = _renderedSize(id);
-      final w = a.rect.width > 0 ? a.rect.width : (rendered?.width ?? 0) / scale;
-      final h = a.rect.height > 0 ? a.rect.height : (rendered?.height ?? 0) / scale;
+      final size = _sizeOf(a, scale);
       ref.read(annotationsProvider.notifier).moveLocal(
             id,
             a.rect.copyWith(
-              x: (a.rect.x + _moveDx / scale).clamp(0.0, max(0.0, page.width - w)),
-              y: (a.rect.y + _moveDy / scale).clamp(0.0, max(0.0, page.height - h)),
+              x: (a.rect.x + _moveDx / scale).clamp(0.0, max(0.0, page.width - size.width)),
+              y: (a.rect.y + _moveDy / scale).clamp(0.0, max(0.0, page.height - size.height)),
             ),
           );
     }
@@ -149,7 +150,7 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
   }
 
   void _onResizeEnd(String id, double scale) {
-    final a = ref.read(annotationsProvider).where((a) => a.id == id).firstOrNull;
+    final a = _find(id);
     if (a != null) {
       // Text resizes both dims like rect: once resized it becomes a fixed box.
       final size = _resizedSize(a, scale);
@@ -249,25 +250,8 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
   /// Keeping it outside [_AnnotationWidget] means it never competes with
   /// the move [GestureDetector] in the gesture arena.
   Widget _buildResizeHandle(Annotation a, double scale) {
-    final isResizing = _resizingId == a.id;
-
-    // Prefer the actual rendered pixel size (GlobalKey) so the handle lands
-    // exactly at the corner even for auto-sized text (rect.width == 0).
-    final rendered = _renderedSize(a.id);
-
-    double effWpx; // effective width in screen pixels
-    double effHpx; // effective height in screen pixels
-
-    if (isResizing) {
-      final size = _resizedSize(a, scale);
-      effWpx = size.width * scale;
-      effHpx = size.height * scale;
-    } else {
-      // Prefer explicit rect dims; fall back to rendered size only for an
-      // auto-sized text box that has not been resized yet (width/height == 0).
-      effWpx = a.rect.width > 0 ? a.rect.width * scale : (rendered?.width ?? 80.0);
-      effHpx = a.rect.height > 0 ? a.rect.height * scale : (rendered?.height ?? 20.0);
-    }
+    final size =
+        _resizingId == a.id ? _resizedSize(a, scale) : _sizeOf(a, scale);
 
     // Follow the annotation live while it is being dragged.
     final moveOffX = _movingId == a.id ? _moveDx : 0.0;
@@ -275,17 +259,17 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
 
     // Centre the handle on the bottom-right corner. The visible square is small
     // but its touch area is finger-sized on mobile.
-    final touch = isTouchPlatform ? 40.0 : 20.0;
-    final left = a.rect.x * scale + moveOffX + effWpx - touch / 2;
-    final top = a.rect.y * scale + moveOffY + effHpx - touch / 2;
+    final touch = isMobilePlatform ? 40.0 : 20.0;
+    final left = a.rect.x * scale + moveOffX + size.width * scale - touch / 2;
+    final top = a.rect.y * scale + moveOffY + size.height * scale - touch / 2;
 
     return Positioned(
       left: left,
       top: top,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onPanStart: (_) => _onResizeStart(a.id, scale),
-        onPanUpdate: (d) => _onResizeUpdate(a.id, d.delta.dx, d.delta.dy),
+        onPanStart: (_) => _onResizeStart(a, scale),
+        onPanUpdate: (d) => _onResizeUpdate(d.delta.dx, d.delta.dy),
         onPanEnd: (_) => _onResizeEnd(a.id, scale),
         child: MouseRegion(
           cursor: SystemMouseCursors.resizeDownRight,
@@ -356,27 +340,23 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
   }
 
   Widget _buildBoxPreview(AnnotationTool tool) {
-    final (argb, opacity) = _boxStyle(tool);
+    final style = _boxStyle(tool);
     return Positioned.fromRect(
       rect: Rect.fromPoints(_boxStart!, _boxEnd!),
       child: IgnorePointer(
         child: _RectAnnotationVisual(
-          colorArgb: argb,
-          opacity: opacity,
+          colorArgb: style.colorArgb,
+          opacity: style.opacity,
           isSelected: true,
         ),
       ),
     );
   }
 
-  (int, double) _boxStyle(AnnotationTool tool) {
-    if (tool == AnnotationTool.addHighlight) {
-      final s = ref.read(highlightStyleProvider);
-      return (s.colorArgb, s.opacity);
-    }
-    final s = ref.read(rectStyleProvider);
-    return (s.colorArgb, s.opacity);
-  }
+  BoxStyleSpec _boxStyle(AnnotationTool tool) => ref.read(
+      tool == AnnotationTool.addHighlight
+          ? highlightStyleProvider
+          : rectStyleProvider);
 
   void _commitBox(double scale) {
     final start = _boxStart;
@@ -394,23 +374,23 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
   /// Adds a cover or highlight box, depending on the active tool, and selects it.
   void _addBox(PageRect rect) {
     final tool = ref.read(annotationToolProvider);
-    final (argb, opacity) = _boxStyle(tool);
-    final id = 'a-${DateTime.now().microsecondsSinceEpoch}';
+    final style = _boxStyle(tool);
+    final id = _newId();
     ref.read(annotationsProvider.notifier).addLocal(
           tool == AnnotationTool.addHighlight
               ? Annotation.highlight(
                   id: id,
                   pageNumber: page.pageNumber,
                   rect: rect,
-                  colorArgb: argb,
-                  opacity: opacity,
+                  colorArgb: style.colorArgb,
+                  opacity: style.opacity,
                 )
               : Annotation.rect(
                   id: id,
                   pageNumber: page.pageNumber,
                   rect: rect,
-                  colorArgb: argb,
-                  opacity: opacity,
+                  colorArgb: style.colorArgb,
+                  opacity: style.opacity,
                 ),
         );
     ref.read(annotationToolProvider.notifier).set(AnnotationTool.select);
@@ -429,7 +409,7 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
         min(page.width / 3 / image.width, page.height / 2 / image.height);
     final w = image.width * factor;
     final h = image.height * factor;
-    final id = 'a-${DateTime.now().microsecondsSinceEpoch}';
+    final id = _newId();
     ref.read(annotationsProvider.notifier).addLocal(Annotation.image(
           id: id,
           pageNumber: page.pageNumber,
@@ -452,16 +432,11 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
     final tool = ref.read(annotationToolProvider);
     final double xPoints = localPosition.dx / scale;
     final double yPoints = localPosition.dy / scale;
-    // Pages can be smaller than the default box.
-    final double defaultRectW = min(150, page.width);
-    final double defaultRectH = min(40, page.height);
-    final double clampedRectX = xPoints.clamp(0, page.width - defaultRectW);
-    final double clampedRectY = yPoints.clamp(0, page.height - defaultRectH);
 
     if (tool == AnnotationTool.addImage) {
       _placeImage(xPoints, yPoints);
     } else if (tool == AnnotationTool.addText) {
-      final id = 'a-${DateTime.now().microsecondsSinceEpoch}';
+      final id = _newId();
       final text = await showAnnotationTextDialog(context, initialText: '');
       if (!mounted) return;
       ref.read(annotationToolProvider.notifier).set(AnnotationTool.select);
@@ -480,8 +455,15 @@ class _AnnotationLayerState extends ConsumerState<AnnotationLayer> {
           ));
       ref.read(selectedAnnotationProvider.notifier).set(id);
     } else {
+      // Pages can be smaller than the default box.
+      final double w = min(150, page.width);
+      final double h = min(40, page.height);
       _addBox(PageRect(
-          x: clampedRectX, y: clampedRectY, width: defaultRectW, height: defaultRectH));
+        x: xPoints.clamp(0, page.width - w),
+        y: yPoints.clamp(0, page.height - h),
+        width: w,
+        height: h,
+      ));
     }
   }
 
@@ -581,7 +563,7 @@ class _TextInputDialogState extends State<_TextInputDialog> {
           maxLines: null,
           decoration: InputDecoration(
             hintText: 'Escribe el texto',
-            helperText: isTouchPlatform ? null : 'Ctrl+Intro para aceptar',
+            helperText: isMobilePlatform ? null : 'Ctrl+Intro para aceptar',
           ),
         ),
       ),
@@ -690,7 +672,7 @@ class _StrokeDrawingLayerState extends ConsumerState<_StrokeDrawingLayer> {
     final boxW = max(1.0, min(page.width, maxX + pad) - boxX);
     final boxH = max(1.0, min(page.height, maxY + pad) - boxY);
 
-    final id = 'a-${DateTime.now().microsecondsSinceEpoch}';
+    final id = _newId();
     ref.read(annotationsProvider.notifier).addLocal(Annotation.stroke(
           id: id,
           pageNumber: page.pageNumber,
@@ -744,7 +726,7 @@ class _AnnotationWidget extends ConsumerWidget {
     // On touch, only the selected annotation can be dragged: otherwise a scroll
     // that happens to start on one would move it by accident.
     final canDrag = tool == AnnotationTool.select &&
-        (isSelected || !isTouchPlatform);
+        (isSelected || !isMobilePlatform);
 
     final Widget visual = switch (a) {
       TextAnnotation(:final fontFamily, :final fontSize, :final colorArgb, :final text) =>
@@ -758,7 +740,9 @@ class _AnnotationWidget extends ConsumerWidget {
           autoSize: autoSizeText,
           maxWidth: maxTextWidth,
         ),
-      RectAnnotation(:final colorArgb, :final opacity) => _RectAnnotationVisual(
+      RectAnnotation(:final colorArgb, :final opacity) ||
+      HighlightAnnotation(:final colorArgb, :final opacity) =>
+        _RectAnnotationVisual(
           colorArgb: colorArgb,
           opacity: opacity,
           isSelected: isSelected,
@@ -780,11 +764,6 @@ class _AnnotationWidget extends ConsumerWidget {
                   ),
                 )
               : const SizedBox.expand(),
-        ),
-      HighlightAnnotation(:final colorArgb, :final opacity) => _RectAnnotationVisual(
-          colorArgb: colorArgb,
-          opacity: opacity,
-          isSelected: isSelected,
         ),
       ImageAnnotation() => _ImageAnnotationVisual(
           annotation: a,

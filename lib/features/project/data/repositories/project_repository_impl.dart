@@ -142,14 +142,6 @@ class ProjectRepositoryImpl implements ProjectRepository {
     return projects;
   }
 
-  @override
-  Future<EditProject?> loadProject(String id) async {
-    final dir = await _entryDir(id);
-    final jsonFile = File(p.join(dir.path, 'project.json'));
-    if (!jsonFile.existsSync()) return null;
-    return _parse(dir, jsonFile);
-  }
-
   /// Removes the entry only; a PDF referenced by path is never touched.
   @override
   Future<void> deleteProject(String id) async {

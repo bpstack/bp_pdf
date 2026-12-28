@@ -19,10 +19,3 @@ class PdfIoError extends PdfFailure {
       : super('No se pudo leer el archivo. Comprueba que no esté abierto en '
             'otro programa y que tienes permiso.');
 }
-
-class PdfPageOutOfRange extends PdfFailure {
-  const PdfPageOutOfRange(this.pageNumber, this.maxPage)
-      : super('Página $pageNumber fuera de rango (1..$maxPage).');
-  final int pageNumber;
-  final int maxPage;
-}

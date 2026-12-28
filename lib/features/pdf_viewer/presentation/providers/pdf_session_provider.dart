@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../services/file_service/file_service.dart';
+import '../../../../services/file_service/file_service_impl.dart';
 import '../../data/datasources/pdfrx_data_source.dart';
 import '../../data/repositories/pdf_repository_impl.dart';
 import '../../domain/entities/pdf_session.dart';

@@ -39,9 +39,6 @@ class _InMemoryProjectRepo implements ProjectRepository {
       _store.values.toList()..sort((a, b) => b.savedAt.compareTo(a.savedAt));
 
   @override
-  Future<EditProject?> loadProject(String id) async => _store[id];
-
-  @override
   Future<void> deleteProject(String id) async => _store.remove(id);
 }
 

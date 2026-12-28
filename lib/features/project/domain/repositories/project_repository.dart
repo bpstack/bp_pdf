@@ -28,9 +28,6 @@ abstract class ProjectRepository {
   /// Return all saved projects ordered by [EditProject.savedAt] descending.
   Future<List<EditProject>> listProjects();
 
-  /// Load a single project, or `null` if it no longer exists on disk.
-  Future<EditProject?> loadProject(String id);
-
   /// Permanently delete a project. The user's own PDFs are never touched.
   Future<void> deleteProject(String id);
 }

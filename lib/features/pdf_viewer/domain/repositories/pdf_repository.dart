@@ -24,9 +24,6 @@ abstract class PdfRepository {
   /// Closes the current document, releasing native resources.
   Future<void> close();
 
-  /// True if a PDF is currently open.
-  bool get isOpen;
-
   /// Raw bytes of the current document when it was opened from memory
   /// (Android SAF), or `null` if it was opened from a filesystem path.
   /// Lets a project be saved when there is no path to copy from (B7).

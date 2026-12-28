@@ -140,13 +140,7 @@ class _ThumbnailTile extends ConsumerWidget {
                     ),
                     child: bytes.when(
                       data: (png) => png == null
-                          ? const Center(
-                              child: SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              ),
-                            )
+                          ? const Icon(Icons.broken_image, size: 18)
                           : Padding(
                               padding: const EdgeInsets.all(4),
                               child: Image.memory(png, fit: BoxFit.contain),

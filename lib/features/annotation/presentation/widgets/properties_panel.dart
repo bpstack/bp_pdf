@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../providers/annotation_providers.dart';
+import '../../../../core/utils/platform.dart';
+import '../../../../services/font_registry/font_registry.dart';
 import '../../domain/entities/annotation.dart';
+import '../providers/annotation_providers.dart';
 import 'annotation_layer.dart';
 
 // ---------------------------------------------------------------------------
@@ -28,46 +30,31 @@ class PropertiesPanel extends ConsumerWidget {
     final tool = ref.watch(annotationToolProvider);
     final selectedId = ref.watch(selectedAnnotationProvider);
 
-    // Determine what content to show
-    final String? title;
-    final Widget? body;
+    final selected = tool != AnnotationTool.select || selectedId == null
+        ? null
+        : ref
+            .watch(annotationsProvider)
+            .where((a) => a.id == selectedId)
+            .firstOrNull;
 
-    switch (tool) {
-      case AnnotationTool.addText:
-        title = 'Estilo de texto';
-        body = const _TextDefaults();
-      case AnnotationTool.addRect:
-        title = 'Tapar';
-        body = const _RectDefaults();
-      case AnnotationTool.addHighlight:
-        title = 'Resaltado';
-        body = const _HighlightDefaults();
-      case AnnotationTool.addStroke:
-        title = 'Trazo';
-        body = const _StrokeDefaults();
-      case AnnotationTool.addImage:
-        title = null;
-        body = null;
-      case AnnotationTool.select:
-        if (selectedId != null) {
-          final ann = ref
-              .watch(annotationsProvider)
-              .where((a) => a.id == selectedId)
-              .firstOrNull;
-          if (ann != null) {
-            title = _titleForAnnotation(ann);
-            body = _SelectedAnnotationProps(annotation: ann);
-          } else {
-            title = null;
-            body = null;
-          }
-        } else {
-          title = null;
-          body = null;
-        }
-    }
-
-    if (body == null) return const SizedBox.shrink();
+    final (String, Widget)? content = switch (tool) {
+      AnnotationTool.addText => ('Estilo de texto', const _TextDefaults()),
+      AnnotationTool.addRect => ('Tapar', _BoxDefaults(rectStyleProvider)),
+      AnnotationTool.addHighlight => (
+          'Resaltado',
+          _BoxDefaults(highlightStyleProvider),
+        ),
+      AnnotationTool.addStroke => ('Trazo', const _StrokeDefaults()),
+      AnnotationTool.addImage => null,
+      AnnotationTool.select => selected == null
+          ? null
+          : (
+              _titleForAnnotation(selected),
+              _SelectedAnnotationProps(annotation: selected),
+            ),
+    };
+    if (content == null) return const SizedBox.shrink();
+    final (title, body) = content;
 
     final scheme = Theme.of(context).colorScheme;
     final inner = Container(
@@ -76,17 +63,16 @@ class PropertiesPanel extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (title != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-              child: Text(
-                title,
-                style: Theme.of(context)
-                    .textTheme
-                    .labelMedium
-                    ?.copyWith(color: scheme.primary, fontWeight: FontWeight.w600),
-              ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+            child: Text(
+              title,
+              style: Theme.of(context)
+                  .textTheme
+                  .labelMedium
+                  ?.copyWith(color: scheme.primary, fontWeight: FontWeight.w600),
             ),
+          ),
           const Divider(height: 1),
           Padding(padding: const EdgeInsets.all(10), child: body),
         ],
@@ -124,53 +110,23 @@ class _TextDefaults extends ConsumerWidget {
         current: s.fontSize,
         onChange: n.setFontSize,
       ),
-      _ColorRow(
-        label: 'Color',
-        argb: s.colorArgb,
-        onChange: n.setColor,
-      ),
+      _ColorRow(argb: s.colorArgb, onChange: n.setColor),
     ]);
   }
 }
 
-class _RectDefaults extends ConsumerWidget {
-  const _RectDefaults();
+/// Cover and highlight share the same properties.
+class _BoxDefaults extends ConsumerWidget {
+  const _BoxDefaults(this.provider);
+  final NotifierProvider<BoxStyleNotifier, BoxStyleSpec> provider;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(rectStyleProvider);
-    final n = ref.read(rectStyleProvider.notifier);
+    final s = ref.watch(provider);
+    final n = ref.read(provider.notifier);
     return _PropsColumn(children: [
-      _ColorRow(label: 'Color', argb: s.colorArgb, onChange: n.setColor),
-      _SliderRow(
-        label: 'Opacidad',
-        value: s.opacity,
-        min: 0.05,
-        max: 1.0,
-        displayPercent: true,
-        onChange: n.setOpacity,
-      ),
-    ]);
-  }
-}
-
-class _HighlightDefaults extends ConsumerWidget {
-  const _HighlightDefaults();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(highlightStyleProvider);
-    final n = ref.read(highlightStyleProvider.notifier);
-    return _PropsColumn(children: [
-      _ColorRow(label: 'Color', argb: s.colorArgb, onChange: n.setColor),
-      _SliderRow(
-        label: 'Opacidad',
-        value: s.opacity,
-        min: 0.05,
-        max: 1.0,
-        displayPercent: true,
-        onChange: n.setOpacity,
-      ),
+      _ColorRow(argb: s.colorArgb, onChange: n.setColor),
+      _OpacityRow(value: s.opacity, onChange: n.setOpacity),
     ]);
   }
 }
@@ -183,14 +139,8 @@ class _StrokeDefaults extends ConsumerWidget {
     final s = ref.watch(strokeStyleProvider);
     final n = ref.read(strokeStyleProvider.notifier);
     return _PropsColumn(children: [
-      _ColorRow(label: 'Color', argb: s.colorArgb, onChange: n.setColor),
-      _SliderRow(
-        label: 'Grosor',
-        value: s.strokeWidth,
-        min: 1.0,
-        max: 12.0,
-        onChange: n.setWidth,
-      ),
+      _ColorRow(argb: s.colorArgb, onChange: n.setColor),
+      _StrokeWidthRow(value: s.strokeWidth, onChange: n.setWidth),
     ]);
   }
 }
@@ -205,124 +155,75 @@ class _SelectedAnnotationProps extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final notifier = ref.read(annotationsProvider.notifier);
+    final update = ref.read(annotationsProvider.notifier).updateLocal;
 
-    switch (annotation) {
-      case TextAnnotation(:final fontFamily, :final fontSize, :final colorArgb):
-        return _PropsColumn(children: [
-          _FontFamilyRow(
-            current: fontFamily,
-            onChange: (v) => notifier.updateLocal(
-              (annotation as TextAnnotation).copyWith(fontFamily: v),
+    return _PropsColumn(
+      children: switch (annotation) {
+        final TextAnnotation a => [
+            _FontFamilyRow(
+              current: a.fontFamily,
+              onChange: (v) => update(a.copyWith(fontFamily: v)),
             ),
-          ),
-          _FontSizeRow(
-            current: fontSize,
-            onChange: (v) => notifier.updateLocal(
-              (annotation as TextAnnotation).copyWith(fontSize: v),
+            _FontSizeRow(
+              current: a.fontSize,
+              onChange: (v) => update(a.copyWith(fontSize: v)),
             ),
-          ),
-          _ColorRow(
-            label: 'Color',
-            argb: colorArgb,
-            onChange: (v) => notifier.updateLocal(
-              (annotation as TextAnnotation).copyWith(colorArgb: v),
+            _ColorRow(
+              argb: a.colorArgb,
+              onChange: (v) => update(a.copyWith(colorArgb: v)),
             ),
-          ),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () => editTextAnnotation(
-                  context, ref, annotation as TextAnnotation),
-              icon: const Icon(Icons.edit_outlined, size: 18),
-              label: const Text('Editar texto'),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => editTextAnnotation(context, ref, a),
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                label: const Text('Editar texto'),
+              ),
             ),
-          ),
-        ]);
-
-      case RectAnnotation(:final colorArgb, :final opacity):
-        return _PropsColumn(children: [
-          _ColorRow(
-            label: 'Color',
-            argb: colorArgb,
-            onChange: (v) => notifier.updateLocal(
-              (annotation as RectAnnotation).copyWith(colorArgb: v),
+          ],
+        final RectAnnotation a => [
+            _ColorRow(
+              argb: a.colorArgb,
+              onChange: (v) => update(a.copyWith(colorArgb: v)),
             ),
-          ),
-          _SliderRow(
-            label: 'Opacidad',
-            value: opacity,
-            min: 0.05,
-            max: 1.0,
-            displayPercent: true,
-            onChange: (v) => notifier.updateLocal(
-              (annotation as RectAnnotation).copyWith(opacity: v),
+            _OpacityRow(
+              value: a.opacity,
+              onChange: (v) => update(a.copyWith(opacity: v)),
             ),
-          ),
-        ]);
-
-      case HighlightAnnotation(:final colorArgb, :final opacity):
-        return _PropsColumn(children: [
-          _ColorRow(
-            label: 'Color',
-            argb: colorArgb,
-            onChange: (v) => notifier.updateLocal(
-              (annotation as HighlightAnnotation).copyWith(colorArgb: v),
+          ],
+        final HighlightAnnotation a => [
+            _ColorRow(
+              argb: a.colorArgb,
+              onChange: (v) => update(a.copyWith(colorArgb: v)),
             ),
-          ),
-          _SliderRow(
-            label: 'Opacidad',
-            value: opacity,
-            min: 0.05,
-            max: 1.0,
-            displayPercent: true,
-            onChange: (v) => notifier.updateLocal(
-              (annotation as HighlightAnnotation).copyWith(opacity: v),
+            _OpacityRow(
+              value: a.opacity,
+              onChange: (v) => update(a.copyWith(opacity: v)),
             ),
-          ),
-        ]);
-
-      case StrokeAnnotation(:final colorArgb, :final strokeWidth):
-        return _PropsColumn(children: [
-          _ColorRow(
-            label: 'Color',
-            argb: colorArgb,
-            onChange: (v) => notifier.updateLocal(
-              (annotation as StrokeAnnotation).copyWith(colorArgb: v),
+          ],
+        final StrokeAnnotation a => [
+            _ColorRow(
+              argb: a.colorArgb,
+              onChange: (v) => update(a.copyWith(colorArgb: v)),
             ),
-          ),
-          _SliderRow(
-            label: 'Grosor',
-            value: strokeWidth,
-            min: 1.0,
-            max: 12.0,
-            onChange: (v) => notifier.updateLocal(
-              (annotation as StrokeAnnotation).copyWith(strokeWidth: v),
+            _StrokeWidthRow(
+              value: a.strokeWidth,
+              onChange: (v) => update(a.copyWith(strokeWidth: v)),
             ),
-          ),
-        ]);
-
-      case ImageAnnotation(:final opacity, :final removeBackground):
-        return _PropsColumn(children: [
-          _SwitchRow(
-            label: 'Quitar fondo blanco',
-            value: removeBackground,
-            onChange: (v) => notifier.updateLocal(
-              (annotation as ImageAnnotation).copyWith(removeBackground: v),
+          ],
+        final ImageAnnotation a => [
+            _SwitchRow(
+              label: 'Quitar fondo blanco',
+              value: a.removeBackground,
+              onChange: (v) => update(a.copyWith(removeBackground: v)),
             ),
-          ),
-          _SliderRow(
-            label: 'Opacidad',
-            value: opacity,
-            min: 0.05,
-            max: 1.0,
-            displayPercent: true,
-            onChange: (v) => notifier.updateLocal(
-              (annotation as ImageAnnotation).copyWith(opacity: v),
+            _OpacityRow(
+              value: a.opacity,
+              onChange: (v) => update(a.copyWith(opacity: v)),
             ),
-          ),
-        ]);
-    }
+          ],
+      },
+    );
   }
 }
 
@@ -363,13 +264,8 @@ const Map<int, String> _kPalette = {
 
 /// Labelled palette; the current colour is ticked.
 class _ColorRow extends StatelessWidget {
-  const _ColorRow({
-    required this.label,
-    required this.argb,
-    required this.onChange,
-  });
+  const _ColorRow({required this.argb, required this.onChange});
 
-  final String label;
   final int argb;
   final void Function(int argb) onChange;
 
@@ -377,7 +273,7 @@ class _ColorRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     // Finger-sized in the phone's sheet; five per row in the desktop panel.
-    final size = isTouchPlatform ? 40.0 : 30.0;
+    final size = isMobilePlatform ? 40.0 : 30.0;
     final colors = {
       ..._kPalette,
       // Projects saved with other colours still show theirs.
@@ -386,7 +282,7 @@ class _ColorRow extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: Theme.of(context).textTheme.bodySmall),
+        Text('Color', style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 6),
         Wrap(
           spacing: 6,
@@ -432,7 +328,6 @@ class _ColorRow extends StatelessWidget {
   }
 }
 
-/// Labelled slider. [displayPercent] formats value as 0–100%.
 class _SwitchRow extends StatelessWidget {
   const _SwitchRow({
     required this.label,
@@ -466,6 +361,38 @@ class _SwitchRow extends StatelessWidget {
   }
 }
 
+class _OpacityRow extends StatelessWidget {
+  const _OpacityRow({required this.value, required this.onChange});
+  final double value;
+  final ValueChanged<double> onChange;
+
+  @override
+  Widget build(BuildContext context) => _SliderRow(
+        label: 'Opacidad',
+        value: value,
+        min: 0.05,
+        max: 1.0,
+        displayPercent: true,
+        onChange: onChange,
+      );
+}
+
+class _StrokeWidthRow extends StatelessWidget {
+  const _StrokeWidthRow({required this.value, required this.onChange});
+  final double value;
+  final ValueChanged<double> onChange;
+
+  @override
+  Widget build(BuildContext context) => _SliderRow(
+        label: 'Grosor',
+        value: value,
+        min: 1.0,
+        max: 12.0,
+        onChange: onChange,
+      );
+}
+
+/// Labelled slider. [displayPercent] formats value as 0–100%.
 class _SliderRow extends StatefulWidget {
   const _SliderRow({
     required this.label,
@@ -539,7 +466,7 @@ class _SliderRowState extends State<_SliderRow> {
 }
 
 /// Dropdown for font family.
-class _FontFamilyRow extends ConsumerWidget {
+class _FontFamilyRow extends StatelessWidget {
   const _FontFamilyRow({
     required this.current,
     required this.onChange,
@@ -549,8 +476,7 @@ class _FontFamilyRow extends ConsumerWidget {
   final void Function(String) onChange;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final fonts = ref.watch(curadoFontsProvider);
+  Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -563,7 +489,7 @@ class _FontFamilyRow extends ConsumerWidget {
           onChanged: (v) {
             if (v != null) onChange(v);
           },
-          items: fonts
+          items: FontRegistry.curado
               .map(
                 (f) => DropdownMenuItem<String>(
                   value: f.family,
@@ -643,18 +569,21 @@ class _FontSizeRowState extends State<_FontSizeRow> {
               if (!focused) _commit();
             },
             child: TextField(
-            controller: _ctrl,
-            textAlign: TextAlign.center,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            style: Theme.of(context).textTheme.bodySmall,
-            decoration: const InputDecoration(
-              isDense: true,
-              contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-              border: OutlineInputBorder(),
-              suffix: Text('pt'),
-            ),
-            // Enter and clicking elsewhere both unfocus, which commits.
-            onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+              controller: _ctrl,
+              textAlign: TextAlign.center,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              style: Theme.of(context).textTheme.bodySmall,
+              decoration: const InputDecoration(
+                isDense: true,
+                contentPadding:
+                    EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                border: OutlineInputBorder(),
+                suffix: Text('pt'),
+              ),
+              // Enter and clicking elsewhere both unfocus, which commits.
+              onTapOutside: (_) =>
+                  FocusManager.instance.primaryFocus?.unfocus(),
             ),
           ),
         ),

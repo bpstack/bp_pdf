@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:printing/printing.dart';
 
+import '../../../../core/utils/platform.dart';
 import '../../../../features/annotation/domain/entities/annotation.dart';
 import '../../../../features/annotation/presentation/providers/annotation_providers.dart';
 import '../../../../features/pdf_viewer/presentation/providers/pdf_session_provider.dart';
@@ -17,12 +18,6 @@ import '../../domain/usecases/export_to_new_pdf.dart';
 
 /// Default DPI for rasterisation. 200 balances quality vs. file size (R6).
 const int kDefaultExportDpi = 200;
-
-/// Mobile shares the generated PDF via the OS share sheet; desktop writes it to
-/// a file. Mobile has no natural "save to arbitrary path" under scoped storage.
-bool get isMobilePlatform =>
-    defaultTargetPlatform == TargetPlatform.android ||
-    defaultTargetPlatform == TargetPlatform.iOS;
 
 /// The PDF file this document is being saved to, and what it contains.
 typedef SavedFile = ({String path, List<Annotation> annotations});

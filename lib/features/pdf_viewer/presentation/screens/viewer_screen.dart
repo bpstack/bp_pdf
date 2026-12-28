@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 
 import '../../../../core/errors/user_message.dart';
 import '../../../../core/result/result.dart';
+import '../../../../core/utils/platform.dart';
 import '../../../annotation/presentation/providers/annotation_providers.dart';
 import '../../../annotation/presentation/widgets/properties_panel.dart';
 import '../../../annotation/presentation/widgets/tool_panel.dart';
@@ -19,7 +20,6 @@ import '../../../project/presentation/widgets/unsaved_changes_dialog.dart';
 import '../../domain/entities/pdf_failure.dart';
 import '../../domain/entities/pdf_session.dart';
 import '../providers/pdf_session_provider.dart';
-import '../providers/viewer_controller_provider.dart';
 import '../providers/viewer_state_providers.dart';
 import '../widgets/page_navigation_bar.dart';
 import '../widgets/pdf_viewer_widget.dart';
@@ -97,7 +97,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
 
   /// Ctrl+O / Ctrl+S / Ctrl+Mayús+S / Ctrl+P / Ctrl+Z / Ctrl+Y (or
   /// Ctrl+Mayús+Z) / Supr / Esc.
-  /// Handled globally because clicking an annotation gives focus to nothing, so focus-based shortcuts would not fire.
+  /// Handled globally because clicking an annotation gives focus to nothing,
+  /// so focus-based shortcuts would not fire.
   bool _onKey(KeyEvent event) {
     if (event is KeyUpEvent || !mounted) return false;
     if (ModalRoute.of(context)?.isCurrent != true) return false;
@@ -250,7 +251,6 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
         success: (session) {
           // Reset annotation state for the new document.
           ref.read(annotationsProvider.notifier).clearAll();
-          ref.read(selectedAnnotationProvider.notifier).clear();
           ref.read(annotationToolProvider.notifier).reset();
           ref.read(pdfSessionProvider.notifier).set(session);
           ref.read(currentPageProvider.notifier).set(1);
@@ -280,7 +280,6 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
       _window.invokeMethod<void>('setConfirmClose', dirty);
     });
     final session = ref.watch(pdfSessionProvider);
-    final hasDocument = session != null;
     final exportState = ref.watch(exportProvider);
     final isExporting = exportState.isLoading;
     final isWide = MediaQuery.sizeOf(context).width > 700;
@@ -292,86 +291,73 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
         if (await _confirmExit()) await SystemNavigator.pop();
       },
       child: Scaffold(
-      appBar: isWide
-          ? _buildWideAppBar(context, session, isExporting)
-          : _buildNarrowAppBar(context, session, isExporting),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final wide = constraints.maxWidth > 700;
-          final contentRow = Row(
-            children: [
-              if (hasDocument && wide) const ThumbnailRail(),
-              if (hasDocument && wide) const ToolPanel(),
-              if (hasDocument && wide) const VerticalDivider(width: 1),
-              Expanded(
-                child: hasDocument
-                    ? Stack(
-                        children: [
-                          Positioned.fill(
-                            child: PdfViewerWidget(key: _pdfViewerKey),
-                          ),
-                          // Floats over the viewer: if it took its own space,
-                          // selecting would resize the viewer and move the page
-                          // under the cursor (breaking drag and double click).
-                          if (wide)
-                            const Positioned(
-                              top: 12,
-                              right: 16,
-                              bottom: 12,
-                              // Scrolls when a phone in landscape is too short.
-                              child: Align(
-                                alignment: Alignment.topRight,
-                                child: Material(
-                                  elevation: 4,
-                                  clipBehavior: Clip.antiAlias,
-                                  borderRadius:
-                                      BorderRadius.all(Radius.circular(12)),
-                                  child: SingleChildScrollView(
-                                    child: PropertiesPanel(),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          if (isExporting)
-                            Positioned(
-                              top: 0,
-                              left: 0,
-                              right: 0,
-                              child: LinearProgressIndicator(
-                                value: exportState.progress?.toDouble(),
-                                semanticsLabel: 'Generando el PDF',
-                              ),
-                            ),
-                        ],
-                      )
-                    : _EmptyState(
-                        onOpen: _openPdf,
-                        onOpenProjects: _openProjectsScreen,
-                        busy: _opening,
-                      ),
-              ),
-            ],
-          );
+        appBar: _buildAppBar(context, session, isExporting, isWide),
+        body: session == null
+            ? _EmptyState(
+                onOpen: _openPdf,
+                onOpenProjects: _openProjectsScreen,
+                busy: _opening,
+              )
+            : isWide
+                ? Row(
+                    children: [
+                      const ThumbnailRail(),
+                      const ToolPanel(),
+                      const VerticalDivider(width: 1),
+                      Expanded(child: _buildDocument(exportState, isWide)),
+                    ],
+                  )
+                : Column(
+                    children: [
+                      const ToolPanel(horizontal: true),
+                      Expanded(child: _buildDocument(exportState, isWide)),
+                    ],
+                  ),
+        // As a Scaffold slot, the floating button is placed above it.
+        bottomNavigationBar: session != null && !isWide
+            ? _NarrowBottomBar(totalPages: session.pageCount)
+            : null,
+        floatingActionButton:
+            session != null && !isWide ? const _PropertiesFab() : null,
+      ),
+    );
+  }
 
-          if (!wide && hasDocument) {
-            return Column(
-              children: [
-                ToolPanel(horizontal: true),
-                Expanded(child: contentRow),
-              ],
-            );
-          }
-          return contentRow;
-        },
-      ),
-      // As a Scaffold slot, the floating button is placed above it.
-      bottomNavigationBar: hasDocument && !isWide
-          ? _NarrowBottomBar(totalPages: session.pageCount)
-          : null,
-      floatingActionButton: hasDocument && !isWide
-          ? _PropertiesFab(isVisible: true)
-          : null,
-      ),
+  /// The page viewer and what floats over it.
+  Widget _buildDocument(AsyncValue<void> exportState, bool isWide) {
+    return Stack(
+      children: [
+        Positioned.fill(child: PdfViewerWidget(key: _pdfViewerKey)),
+        // Floats over the viewer: if it took its own space, selecting would
+        // resize the viewer and move the page under the cursor (breaking drag
+        // and double click).
+        if (isWide)
+          const Positioned(
+            top: 12,
+            right: 16,
+            bottom: 12,
+            // Scrolls when a phone in landscape is too short.
+            child: Align(
+              alignment: Alignment.topRight,
+              child: Material(
+                elevation: 4,
+                clipBehavior: Clip.antiAlias,
+                borderRadius: BorderRadius.all(Radius.circular(12)),
+                child: SingleChildScrollView(child: PropertiesPanel()),
+              ),
+            ),
+          ),
+        if (exportState.isLoading)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: LinearProgressIndicator(
+              value: exportState.progress?.toDouble(),
+              semanticsLabel: 'Generando el PDF',
+            ),
+          ),
+      ],
     );
   }
 
@@ -381,7 +367,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     child: CircularProgressIndicator(strokeWidth: 2),
   );
 
-  /// Name of the file being saved to (or the opened one), with a dot while there are unsaved changes.
+  /// Name of the file being saved to (or the opened one), with a dot while
+  /// there are unsaved changes.
   Widget _buildTitle(PdfSession? session) {
     final dirty = ref.watch(hasUnsavedChangesProvider);
     final savedPath = ref.watch(savedFileProvider)?.path;
@@ -392,10 +379,11 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     );
   }
 
-  PreferredSizeWidget _buildWideAppBar(
+  PreferredSizeWidget _buildAppBar(
     BuildContext context,
     PdfSession? session,
     bool isExporting,
+    bool isWide,
   ) {
     // Below this width labelled buttons would squeeze the title out.
     final compact = MediaQuery.sizeOf(context).width < 1000;
@@ -427,7 +415,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     return AppBar(
       title: _buildTitle(session),
       actions: [
-        if (session != null) ...[
+        // Phones have these at the bottom.
+        if (session != null && isWide) ...[
           PageNavigationBar(totalPages: session.pageCount),
           const SizedBox(width: 8),
           const ZoomControls(),
@@ -435,7 +424,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
         ],
         action(
           label: 'Abrir PDF',
-          tooltip: 'Abrir PDF (Ctrl+O)',
+          tooltip: isMobilePlatform ? 'Abrir PDF' : 'Abrir PDF (Ctrl+O)',
           icon: _opening ? _spinner : const Icon(Icons.folder_open),
           onPressed: _opening || isExporting ? null : _openPdf,
         ),
@@ -459,39 +448,6 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
           _buildMenu(session, isExporting),
         ],
         const SizedBox(width: 4),
-      ],
-    );
-  }
-
-  PreferredSizeWidget _buildNarrowAppBar(
-    BuildContext context,
-    PdfSession? session,
-    bool isExporting,
-  ) {
-    final canSave = ref.watch(canSaveFileProvider) && !isExporting;
-    return AppBar(
-      title: _buildTitle(session),
-      actions: [
-        IconButton(
-          tooltip: 'Abrir PDF',
-          icon: _opening ? _spinner : const Icon(Icons.folder_open),
-          onPressed: _opening || isExporting ? null : _openPdf,
-        ),
-        if (session != null) ...[
-          if (isMobilePlatform)
-            IconButton(
-              tooltip: 'Compartir PDF',
-              icon: isExporting ? _spinner : const Icon(Icons.share_outlined),
-              onPressed: isExporting ? null : _saveFile,
-            )
-          else
-            IconButton(
-              tooltip: 'Guardar (Ctrl+S)',
-              icon: isExporting ? _spinner : const Icon(Icons.save_outlined),
-              onPressed: canSave ? _saveFile : null,
-            ),
-          _buildMenu(session, isExporting),
-        ],
       ],
     );
   }
@@ -529,24 +485,17 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
 
 /// Bottom bar for the narrow (mobile) layout: page navigation + zoom controls.
 /// Lives at the bottom so the app bar stays uncluttered and the save/export
-/// menu is never pushed off-screen. Zoom drives pdfrx's real scale via the
-/// shared controller, so it works with or without touch (and complements
-/// pinch-to-zoom). Horizontally scrollable to survive very narrow screens.
-class _NarrowBottomBar extends ConsumerWidget {
+/// menu is never pushed off-screen. Horizontally scrollable to survive very
+/// narrow screens.
+class _NarrowBottomBar extends StatelessWidget {
   const _NarrowBottomBar({required this.totalPages});
 
   final int totalPages;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final controller = ref.watch(viewerControllerProvider);
-    final zoom = ref.watch(currentZoomProvider);
-    final page = ref.watch(currentPageProvider);
-    final ready = controller != null && zoom > 0;
-    final scheme = Theme.of(context).colorScheme;
-
+  Widget build(BuildContext context) {
     return Material(
-      color: scheme.surfaceContainerHighest,
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: SafeArea(
         top: false,
         child: SizedBox(
@@ -558,33 +507,7 @@ class _NarrowBottomBar extends ConsumerWidget {
               children: [
                 PageNavigationBar(totalPages: totalPages),
                 const VerticalDivider(width: 1, indent: 8, endIndent: 8),
-                IconButton(
-                  tooltip: 'Reducir',
-                  icon: const Icon(Icons.zoom_out),
-                  onPressed: !ready
-                      ? null
-                      : () => ZoomControls.zoomTo(
-                          controller, controller.currentZoom / ZoomControls.step),
-                ),
-                IconButton(
-                  tooltip: 'Aumentar',
-                  icon: const Icon(Icons.zoom_in),
-                  onPressed: !ready
-                      ? null
-                      : () => ZoomControls.zoomTo(
-                          controller, controller.currentZoom * ZoomControls.step),
-                ),
-                IconButton(
-                  tooltip: 'Ajustar a la página',
-                  icon: const Icon(Icons.fit_screen),
-                  onPressed: !ready
-                      ? null
-                      : () => controller.goTo(
-                          controller.calcMatrixForFit(
-                              pageNumber: page < 1 ? 1 : page),
-                          duration: Duration.zero,
-                        ),
-                ),
+                const ZoomControls(showPercent: false),
               ],
             ),
           ),
@@ -597,12 +520,10 @@ class _NarrowBottomBar extends ConsumerWidget {
 /// FAB shown on narrow screens (≤ 700 dp) that opens [PropertiesPanel]
 /// as a modal bottom sheet.
 class _PropertiesFab extends ConsumerWidget {
-  const _PropertiesFab({required this.isVisible});
-  final bool isVisible;
+  const _PropertiesFab();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!isVisible) return const SizedBox.shrink();
     final tool = ref.watch(annotationToolProvider);
     final selectedId = ref.watch(selectedAnnotationProvider);
     // Only show FAB when there are properties to display.

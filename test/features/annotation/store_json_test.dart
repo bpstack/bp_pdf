@@ -39,8 +39,8 @@ void main() {
       restored.loadFromJson(json);
 
       expect(restored.listAll(), hasLength(3));
-      expect(restored.listForPage(1), hasLength(2));
-      expect(restored.listForPage(3), hasLength(1));
+      expect(restored.listAll().map((a) => a.pageNumber),
+          store.listAll().map((a) => a.pageNumber));
 
       final t1 = restored.getById('t-1')!;
       expect(t1, isA<TextAnnotation>());

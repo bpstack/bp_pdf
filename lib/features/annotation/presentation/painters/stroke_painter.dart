@@ -1,8 +1,21 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 
 import '../../domain/entities/pdf_point.dart';
+
+void _paintStroke(
+    Canvas canvas, List<Offset> points, int colorArgb, double width) {
+  if (points.length < 2) return;
+  final path = Path()..addPolygon(points, false);
+  canvas.drawPath(
+    path,
+    Paint()
+      ..color = Color(colorArgb)
+      ..strokeWidth = width.clamp(1.0, double.infinity)
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke,
+  );
+}
 
 /// Paints a finished [StrokeAnnotation] inside its bounding-box widget.
 ///
@@ -27,29 +40,21 @@ class StrokePainter extends CustomPainter {
   final double strokeWidth;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    if (points.length < 2) return;
-
-    final paint = Paint()
-      ..color = Color(colorArgb)
-      ..strokeWidth = (strokeWidth * scale).clamp(1.0, double.infinity)
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..style = PaintingStyle.stroke;
-
-    final path = ui.Path();
-    final first = points.first;
-    path.moveTo((first.x - offsetX) * scale, (first.y - offsetY) * scale);
-    for (int i = 1; i < points.length; i++) {
-      final p = points[i];
-      path.lineTo((p.x - offsetX) * scale, (p.y - offsetY) * scale);
-    }
-    canvas.drawPath(path, paint);
-  }
+  void paint(Canvas canvas, Size size) => _paintStroke(
+        canvas,
+        [
+          for (final p in points)
+            Offset((p.x - offsetX) * scale, (p.y - offsetY) * scale),
+        ],
+        colorArgb,
+        strokeWidth * scale,
+      );
 
   @override
   bool shouldRepaint(StrokePainter old) =>
       old.points != points ||
+      old.offsetX != offsetX ||
+      old.offsetY != offsetY ||
       old.scale != scale ||
       old.colorArgb != colorArgb ||
       old.strokeWidth != strokeWidth;
@@ -68,23 +73,8 @@ class InProgressStrokePainter extends CustomPainter {
   final double strokeWidthPx;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    if (points.length < 2) return;
-
-    final paint = Paint()
-      ..color = Color(colorArgb)
-      ..strokeWidth = strokeWidthPx.clamp(1.0, double.infinity)
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..style = PaintingStyle.stroke;
-
-    final path = ui.Path();
-    path.moveTo(points.first.dx, points.first.dy);
-    for (int i = 1; i < points.length; i++) {
-      path.lineTo(points[i].dx, points[i].dy);
-    }
-    canvas.drawPath(path, paint);
-  }
+  void paint(Canvas canvas, Size size) =>
+      _paintStroke(canvas, points, colorArgb, strokeWidthPx);
 
   @override
   bool shouldRepaint(InProgressStrokePainter old) =>

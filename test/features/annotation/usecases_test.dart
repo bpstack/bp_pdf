@@ -140,18 +140,6 @@ void main() {
       expect(remove('nope'), isFalse);
     });
   });
-
-  group('Annotation list/lookup', () {
-    test('listForPage filters by pageNumber', () {
-      add(text(id: 'p1'));
-      add(text(id: 'p2'));
-      add(rect(id: 'p3'));
-      add(text(id: 'p4', pageNumber: 2));
-      expect(store.listForPage(1), hasLength(3));
-      expect(store.listForPage(2), hasLength(1));
-      expect(store.getById('p3'), isNotNull);
-    });
-  });
 }
 
 // Tiny spy that wraps the same logic the production store uses, but
@@ -198,11 +186,6 @@ class _SpyStore implements AnnotationStore {
 
   @override
   List<Annotation> listAll() => List<Annotation>.unmodifiable(_items);
-
-  @override
-  List<Annotation> listForPage(int pageNumber) {
-    return _items.where((a) => a.pageNumber == pageNumber).toList(growable: false);
-  }
 
   @override
   void clear() => _items.clear();

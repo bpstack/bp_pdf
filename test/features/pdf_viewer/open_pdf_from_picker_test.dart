@@ -62,8 +62,6 @@ class _FakeRepository implements PdfRepository {
   @override
   Future<void> close() async {}
   @override
-  bool get isOpen => true;
-  @override
   Uint8List? get currentSourceBytes => lastBytes;
   @override
   Future<Uint8List?> renderThumbnail({required int pageNumber, int maxPixelSize = 120}) async => null;

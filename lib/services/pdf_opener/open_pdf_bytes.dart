@@ -11,7 +11,6 @@ import 'package:pdfrx/pdfrx.dart';
 Future<PdfDocument> openPdfBytes(
   Uint8List bytes, {
   required String sourceName,
-  PdfPasswordProvider? passwordProvider,
 }) =>
     PdfDocument.openCustom(
       read: (buffer, position, size) {
@@ -21,5 +20,4 @@ Future<PdfDocument> openPdfBytes(
       fileSize: bytes.length,
       maxSizeToCacheOnMemory: bytes.length,
       sourceName: sourceName,
-      passwordProvider: passwordProvider,
     );

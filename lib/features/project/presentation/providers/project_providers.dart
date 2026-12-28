@@ -6,7 +6,6 @@ import 'package:path/path.dart' as p;
 
 import '../../../../features/annotation/domain/entities/annotation.dart';
 import '../../../../features/annotation/presentation/providers/annotation_providers.dart';
-import '../../../../features/pdf_viewer/domain/entities/pdf_session.dart';
 import '../../../../features/pdf_viewer/presentation/providers/pdf_session_provider.dart';
 import '../../../../features/pdf_viewer/presentation/providers/viewer_state_providers.dart';
 import '../../data/repositories/project_repository_impl.dart';
@@ -86,7 +85,7 @@ class ProjectsNotifier extends AsyncNotifier<List<EditProject>> {
     // Update session with projectId so subsequent saves overwrite.
     if (session.projectId == null) {
       ref.read(pdfSessionProvider.notifier).set(
-            _withProjectId(session, project.id),
+            session.withProjectId(project.id),
           );
     }
 
@@ -150,7 +149,6 @@ class ProjectsNotifier extends AsyncNotifier<List<EditProject>> {
         ref.read(currentPageProvider.notifier).set(1);
         ref.read(currentZoomProvider.notifier).set(0);
         ref.read(annotationToolProvider.notifier).reset();
-        ref.read(selectedAnnotationProvider.notifier).clear();
       },
       failure: (e) => throw e,
     );
@@ -179,15 +177,3 @@ class ProjectsNotifier extends AsyncNotifier<List<EditProject>> {
 final projectsProvider =
     AsyncNotifierProvider<ProjectsNotifier, List<EditProject>>(
         ProjectsNotifier.new);
-
-// ---------------------------------------------------------------------------
-// Helper: create a copy of PdfSession with a projectId
-// ---------------------------------------------------------------------------
-
-PdfSession _withProjectId(PdfSession s, String id) => PdfSession(
-      sourceName: s.sourceName,
-      pageCount: s.pageCount,
-      pages: s.pages,
-      sourcePath: s.sourcePath,
-      projectId: id,
-    );
