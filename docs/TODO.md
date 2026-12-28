@@ -9,6 +9,7 @@ conocidos a fecha de hoy.
 
 - **Firma de distribución:** los binarios se distribuyen sin certificado de pago.
   - Windows: el `.exe` mostrará el aviso de SmartScreen ("editor desconocido").
+    La salida es Microsoft Store, aplazada: ADR-003 de [`DECISIONS.md`](DECISIONS.md).
   - Android: el APK usa la clave de depuración de Flutter. Para subir a Google
     Play hay que crear un keystore propio y configurar la firma en
     `android/app/build.gradle.kts`.
@@ -18,7 +19,7 @@ conocidos a fecha de hoy.
 ## Trabajo futuro
 
 - **Enlaces de descarga:** enlazar el último Release (Windows, Android y
-  Linux) desde el README y desde el portfolio, junto con el repo y las capturas.
+  Linux) desde el README, junto con las capturas.
 
 - **Más cobertura de tests:** `test/app/`, `test/core/` y `test/services/` ya
   tienen tests unitarios (Result, FontRegistry, AppTheme). Añadir tests de
