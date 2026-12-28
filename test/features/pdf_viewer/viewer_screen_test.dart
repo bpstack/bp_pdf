@@ -1,9 +1,14 @@
 import 'package:bp_pdf/features/annotation/domain/entities/annotation.dart';
 import 'package:bp_pdf/features/annotation/domain/entities/page_rect.dart';
 import 'package:bp_pdf/features/annotation/presentation/providers/annotation_providers.dart';
+import 'package:bp_pdf/features/export/presentation/providers/export_providers.dart';
 import 'package:bp_pdf/features/pdf_viewer/domain/entities/pdf_session.dart';
 import 'package:bp_pdf/features/pdf_viewer/presentation/providers/pdf_session_provider.dart';
+import 'package:bp_pdf/features/pdf_viewer/presentation/providers/viewer_controller_provider.dart';
+import 'package:bp_pdf/features/pdf_viewer/presentation/providers/viewer_state_providers.dart';
 import 'package:bp_pdf/features/pdf_viewer/presentation/screens/viewer_screen.dart';
+import 'package:bp_pdf/features/pdf_viewer/presentation/widgets/page_navigation_bar.dart';
+import 'package:bp_pdf/features/pdf_viewer/presentation/widgets/thumbnail_rail.dart';
 import 'package:bp_pdf/features/pdf_viewer/presentation/widgets/zoom_controls.dart';
 import 'package:bp_pdf/features/project/domain/entities/edit_project.dart';
 import 'package:bp_pdf/features/project/domain/usecases/list_projects.dart';
@@ -11,7 +16,9 @@ import 'package:bp_pdf/features/project/presentation/providers/project_providers
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pdfrx/pdfrx.dart' show PdfViewerController;
 
 const _session = PdfSession(
   sourceName: 'informe_con_un_nombre_bastante_largo.pdf',
@@ -48,12 +55,14 @@ class _Recents extends Fake implements ListProjects {
 }
 
 void main() {
-  Future<ProviderContainer> pumpScreen(WidgetTester tester, Size size) async {
+  Future<ProviderContainer> pumpScreen(WidgetTester tester, Size size,
+      {List<Override> overrides = const []}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final c = ProviderContainer(overrides: [
       listProjectsUseCaseProvider.overrideWithValue(_Recents(0)),
+      ...overrides,
     ]);
     addTearDown(c.dispose);
     await tester.pumpWidget(UncontrolledProviderScope(
@@ -265,4 +274,83 @@ void main() {
     await tester.tap(find.text('Cancelar'));
     await tester.pump(const Duration(milliseconds: 300));
   }, variant: windows);
+
+  testWidgets('Ctrl+Mayús+Z redoes', (tester) async {
+    final c = await pumpScreen(tester, const Size(1280, 720));
+    c.read(annotationsProvider.notifier).undoAnnotations();
+    expect(c.read(annotationsProvider), isEmpty);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    expect(c.read(annotationsProvider), hasLength(1));
+  }, variant: windows);
+
+  testWidgets('Ctrl+S includes a font size still being typed', (tester) async {
+    List<Annotation>? saved;
+    final c = await pumpScreen(tester, const Size(1280, 720), overrides: [
+      // Asked for right before writing: what is on the page now is what is saved.
+      savePathPickerProvider.overrideWith((ref) => (_) async {
+            saved = ref.read(annotationsProvider);
+            return null;
+          }),
+    ]);
+    final field = find.descendant(
+        of: find.widgetWithText(Row, 'Tamaño'), matching: find.byType(TextField));
+    await tester.enterText(field, '20');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect((saved!.single as TextAnnotation).fontSize, 20);
+    expect((c.read(annotationsProvider).single as TextAnnotation).fontSize, 20);
+  }, variant: windows);
+
+  testWidgets('the thumbnails follow the current page', (tester) async {
+    final c = await pumpScreen(tester, const Size(1280, 720));
+    c.read(pdfSessionProvider.notifier).set(PdfSession(
+          sourceName: 'largo.pdf',
+          pageCount: 60,
+          pages: [
+            for (var i = 1; i <= 60; i++)
+              PdfPageInfo(pageNumber: i, widthPoints: 595, heightPoints: 842),
+          ],
+        ));
+    await settle(tester);
+    final rail = find.byType(ThumbnailRail);
+    Finder thumb(int n) => find.descendant(of: rail, matching: find.text('$n'));
+    expect(thumb(1), findsOneWidget);
+    expect(thumb(42), findsNothing);
+
+    for (final page in [42, 60, 1]) {
+      c.read(currentPageProvider.notifier).set(page);
+      await settle(tester);
+      final label = tester.getRect(thumb(page));
+      expect(tester.getRect(rail).contains(label.center), isTrue,
+          reason: 'page $page');
+    }
+  }, variant: windows);
+
+  testWidgets('a page that does not exist is reported, not ignored',
+      (tester) async {
+    final c = ProviderContainer();
+    addTearDown(c.dispose);
+    c.read(viewerControllerProvider.notifier).set(PdfViewerController());
+    c.read(currentPageProvider.notifier).set(2);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: c,
+      child: const MaterialApp(
+          home: Scaffold(body: PageNavigationBar(totalPages: 5))),
+    ));
+    await tester.tap(find.text('2 / 5'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '9');
+    await tester.tap(find.text('Ir'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Escribe un número'), findsOneWidget);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+  });
 }

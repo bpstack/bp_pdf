@@ -11,17 +11,16 @@ import 'package:file_selector/file_selector.dart' as fs;
 abstract class FileService {
   /// Shows a system file picker filtered for PDF documents.
   ///
-  /// Returns the chosen file's bytes (cross-platform), or `null` if the user
-  /// cancelled the dialog. On Android the bytes come from a content URI
-  /// (Storage Access Framework); on desktop, from a regular file path.
+  /// Returns the chosen file, or `null` if the user cancelled the dialog.
   Future<PickedFile?> pickPdf();
 }
 
-/// A file picked by the user, normalised to bytes + display name.
+/// A file picked by the user: its [path], or its [bytes] when it has none.
 class PickedFile {
-  const PickedFile({required this.bytes, required this.displayName, this.path});
+  const PickedFile({required this.displayName, this.path, this.bytes})
+      : assert(path != null || bytes != null);
 
-  final Uint8List bytes;
+  final Uint8List? bytes;
   final String displayName;
 
   /// Real filesystem path when available (desktop). May be `null` on
@@ -42,13 +41,13 @@ class FileServiceImpl implements FileService {
     );
     if (file == null) return null;
 
-    final Uint8List bytes = await file.readAsBytes();
     final String displayName = file.name.isNotEmpty ? file.name : 'documento.pdf';
     final String? path = file.path.isNotEmpty ? file.path : null;
 
-    if (path != null && !File(path).existsSync()) {
-      return PickedFile(bytes: bytes, displayName: displayName);
+    // Opened from disk: loading it here too would only cost time and memory.
+    if (path != null && File(path).existsSync()) {
+      return PickedFile(displayName: displayName, path: path);
     }
-    return PickedFile(bytes: bytes, displayName: displayName, path: path);
+    return PickedFile(displayName: displayName, bytes: await file.readAsBytes());
   }
 }

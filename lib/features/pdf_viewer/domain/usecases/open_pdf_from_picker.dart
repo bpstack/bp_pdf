@@ -26,6 +26,6 @@ class OpenPdfFromPicker {
     if (path.isNotEmpty) {
       return _repository.openPdfFromPath(path, displayName: picked.displayName);
     }
-    return _repository.openPdfFromBytes(picked.bytes, displayName: picked.displayName);
+    return _repository.openPdfFromBytes(picked.bytes!, displayName: picked.displayName);
   }
 }

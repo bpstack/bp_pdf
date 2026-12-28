@@ -4,7 +4,6 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../../../annotation/presentation/providers/annotation_providers.dart';
 import '../../../annotation/presentation/widgets/annotation_layer.dart';
-import '../../data/datasources/pdfrx_data_source.dart';
 import '../providers/pdf_session_provider.dart';
 import '../providers/viewer_controller_provider.dart';
 import '../providers/viewer_state_providers.dart';
@@ -63,8 +62,7 @@ class _PdfViewerWidgetState extends ConsumerState<PdfViewerWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final PdfrxDataSource dataSource = ref.watch(pdfrxDataSourceProvider);
-    final PdfDocument? document = dataSource.document;
+    final PdfDocument? document = ref.watch(pdfrxDataSourceProvider).document;
     if (document == null) {
       // Guard: ViewerScreen should not mount us without a document, but if
       // it does, render a placeholder rather than crash.

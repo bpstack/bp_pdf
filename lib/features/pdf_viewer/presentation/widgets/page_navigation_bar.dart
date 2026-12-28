@@ -51,37 +51,74 @@ class PageNavigationBar extends ConsumerWidget {
   }
 
   Future<void> _showJumpDialog(BuildContext context, WidgetRef ref, int max) async {
-    final controller = TextEditingController(
-      text: ref.read(currentPageProvider).toString(),
-    );
-    final result = await showDialog<int>(
+    final page = await showDialog<int>(
       context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          title: const Text('Ir a página'),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(helperText: 'De 1 a $max'),
-            onSubmitted: (v) => Navigator.of(ctx).pop(int.tryParse(v)),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(int.tryParse(controller.text)),
-              child: const Text('Ir'),
-            ),
-          ],
-        );
-      },
+      builder: (_) =>
+          _JumpDialog(current: ref.read(currentPageProvider), max: max),
     );
-    if (result != null && result >= 1 && result <= max) {
-      final pdfController = ref.read(viewerControllerProvider);
-      await pdfController?.goToPage(pageNumber: result);
+    if (page == null || !context.mounted) return;
+    await ref.read(viewerControllerProvider)?.goToPage(pageNumber: page);
+  }
+}
+
+/// Asks for a page number and only returns one that exists.
+class _JumpDialog extends StatefulWidget {
+  const _JumpDialog({required this.current, required this.max});
+
+  final int current;
+  final int max;
+
+  @override
+  State<_JumpDialog> createState() => _JumpDialogState();
+}
+
+class _JumpDialogState extends State<_JumpDialog> {
+  // Selected, so that typing replaces it.
+  late final _text = TextEditingController.fromValue(TextEditingValue(
+    text: '${widget.current}',
+    selection:
+        TextSelection(baseOffset: 0, extentOffset: '${widget.current}'.length),
+  ));
+  bool _invalid = false;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final page = int.tryParse(_text.text.trim());
+    if (page == null || page < 1 || page > widget.max) {
+      setState(() => _invalid = true);
+      return;
     }
+    Navigator.of(context).pop(page);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final range = 'De 1 a ${widget.max}';
+    return AlertDialog(
+      title: const Text('Ir a página'),
+      content: TextField(
+        controller: _text,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        decoration: InputDecoration(
+          helperText: range,
+          errorText: _invalid ? 'Escribe un número. $range' : null,
+        ),
+        // Keeps the focus, and the dialog, when the number is not valid.
+        onEditingComplete: _submit,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('Ir')),
+      ],
+    );
   }
 }

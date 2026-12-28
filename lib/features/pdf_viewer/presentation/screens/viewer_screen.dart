@@ -75,23 +75,39 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     }
   }
 
-  /// Ctrl+O / Ctrl+S / Ctrl+Mayús+S / Ctrl+P / Ctrl+Z / Ctrl+Y / Supr / Esc.
+  /// Applies a value still being typed (font size), as clicking a button would.
+  void _commitTyping() {
+    final focus = FocusManager.instance;
+    if (focus.primaryFocus?.context
+            ?.findAncestorStateOfType<EditableTextState>() ==
+        null) {
+      return;
+    }
+    focus.primaryFocus!.unfocus();
+    focus.applyFocusChangesIfNeeded();
+  }
+
+  /// Ctrl+O / Ctrl+S / Ctrl+Mayús+S / Ctrl+P / Ctrl+Z / Ctrl+Y (or
+  /// Ctrl+Mayús+Z) / Supr / Esc.
   /// Handled globally because clicking an annotation gives focus to nothing, so focus-based shortcuts would not fire.
   bool _onKey(KeyEvent event) {
     if (event is! KeyDownEvent || !mounted) return false;
     if (ModalRoute.of(context)?.isCurrent != true) return false;
     final ctrl = HardwareKeyboard.instance.isControlPressed;
     if (ctrl && event.logicalKey == LogicalKeyboardKey.keyO) {
+      _commitTyping();
       _openPdf();
       return true;
     }
     if (ref.read(pdfSessionProvider) == null) return false;
     if (ctrl && event.logicalKey == LogicalKeyboardKey.keyS) {
+      _commitTyping();
       final saveAs = HardwareKeyboard.instance.isShiftPressed;
       if (saveAs || ref.read(canSaveFileProvider)) _saveFile(saveAs: saveAs);
       return true;
     }
     if (ctrl && event.logicalKey == LogicalKeyboardKey.keyP) {
+      _commitTyping();
       _print();
       return true;
     }
@@ -102,7 +118,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     final annotations = ref.read(annotationsProvider.notifier);
     if (ctrl) {
       if (event.logicalKey == LogicalKeyboardKey.keyZ) {
-        annotations.undoAnnotations();
+        HardwareKeyboard.instance.isShiftPressed
+            ? annotations.redoAnnotations()
+            : annotations.undoAnnotations();
         return true;
       }
       if (event.logicalKey == LogicalKeyboardKey.keyY) {
@@ -299,6 +317,16 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                                     child: PropertiesPanel(),
                                   ),
                                 ),
+                              ),
+                            ),
+                          if (isExporting)
+                            Positioned(
+                              top: 0,
+                              left: 0,
+                              right: 0,
+                              child: LinearProgressIndicator(
+                                value: exportState.progress?.toDouble(),
+                                semanticsLabel: 'Generando el PDF',
                               ),
                             ),
                         ],
