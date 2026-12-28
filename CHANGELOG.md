@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.2.1
+
+### Fixed
+
+- Opening a PDF with *Open with* could leave the page blank on a slow or busy
+  computer.
+- Tapping a recent document twice could leave the app with an empty screen.
+- A PDF that could not be read failed without saying so.
+- Changes made while a PDF was being saved were kept in Recents as if they were
+  already part of the file.
+- Typing `87,5` in the zoom field set it to 875.
+- Releasing a control without changing its value used up an undo step.
+- Android: in landscape, the system buttons covered part of the properties panel.
+- Android: an unexpected close could leave an incomplete copy of a PDF in
+  Recents.
+- Linux: Recents did not work on systems without the `xdg-user-dir` tool.
+
+### Improved
+
+- Windows: printing needs less memory.
+
 ## 1.2.0
 
 ### New

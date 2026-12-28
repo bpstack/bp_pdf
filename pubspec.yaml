@@ -2,7 +2,7 @@ name: bp_pdf
 description: "Editor de PDF local-first: anota, dibuja y resalta sin servidor."
 publish_to: 'none'
 
-version: 1.2.0+3
+version: 1.2.1+4
 
 environment:
   sdk: ^3.12.1
@@ -47,7 +47,7 @@ msix_config:
   publisher_display_name: bpstack
   publisher: CN=bpstack
   identity_name: com.bpstack.bppdf
-  msix_version: 1.2.0.0
+  msix_version: 1.2.1.0
   description: Editor local de PDFs — anota, dibuja y resalta sin servidor.
   languages: es
   capabilities: runFullTrust
